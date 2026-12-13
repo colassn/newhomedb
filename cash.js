@@ -43,14 +43,14 @@ function analysis(){
  const diff=hkd.map((v,i)=>db.log.filter(e=>e.at>t&&e.op!==3).reduce((s,e)=>s+e.delta[i],0))
  return '<h2>結餘變化</h2>'+buttons(['本週','本月','今年'],period,'period')+'<small>對比 '+date(t)+' 日終</small><strong class="big">'+(valid?money(total()-base):'資料不足')+'</strong>'+line('期間收入',money(db.log.filter(e=>e.at>t&&!e.op).reduce((s,e)=>s+sum(e.delta),0)))+line('期間支出',money(-db.log.filter(e=>e.at>t&&e.op===1).reduce((s,e)=>s+sum(e.delta),0)))+'<h2>面額變化</h2>'+(valid?diff.map((v,i)=>v?line(labelOf(i),(v>0?'+':'')+v+(i<6?' 張':' 枚')):'').join('')||'未有變化':'未有完整期初庫存')+'</section><section><h2>結餘歷史'+btn('table',table?'睇圖表':'睇表格','link')+'</h2>'+dates.map(u=>line(time(u),money(at(u))+(table?'':track(100*at(u)/max)))).join('')
 }
-function render(){
+function render(root=main){
  const all=total(),parts=units.map((_,j)=>db.boxes.reduce((s,b)=>s+sum(b.q.map((q,i)=>groupOf(i)===j?q:0)),0))
  const audit=db.log.find(e=>e.op===2)
  const ops='<div class="ops">'+cashOps.map((o,i)=>'<button data-act="op:'+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?I('arrow-up-right')+I('arrow-down-left'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
  const overview='<div class="hero"><small>全部現金 · HKD</small><strong class="big"><span>HK$</span> '+money(all).slice(4)+'</strong>'+btn('tab:3','較上週末　'+money(all-at(boundaryWeek()))+I('chevron-right'),'link')+'</div>'+ops+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="panel">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?Math.floor((now()-audit.at)/day)+' 日前':'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+history(3)
  const box=db.boxes[stockBox]
- const stock='<h2>選擇保管箱</h2>'+db.boxes.map((b,i)=>line((i===stockBox?'✓　':'')+name(i),money(sum(b.q)),'box:'+i)).join('')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+buttons(units,cat,'cat')+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')
- main.innerHTML='<header><div><small>PersonalOS　／　雲端</small><h1>現金管理</h1></div>'+btn('settings',I('settings-2')+'<small>設定</small>').replace('<button','<button aria-label="設定"')+'</header>'+(volatile?'<p class="error">瀏覽器未能保存，請勿關閉。</p>':'')+'<div class="columns"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+history(),analysis()][tab]+'</section></div><nav>'+['總覽','庫存','紀錄','分析'].map((x,i)=>btn('tab:'+i,I(['wallet','vault','list-checks','chart-no-axes-combined'][i])+x,tab===i?'on':'')).join('')+'</nav>'
+ const stock='<h2>選擇保管箱</h2>'+db.boxes.map((b,i)=>line((i===stockBox?'✓　':'')+name(i),money(sum(b.q)),'box:'+i)).join('')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
+ root.innerHTML='<header><div><small>PersonalOS　／　雲端</small><h1>現金管理</h1></div>'+btn('settings',I('settings-2')+'<small>設定</small>').replace('<button','<button aria-label="設定"')+'</header>'+(volatile?'<p class="error">瀏覽器未能保存，請勿關閉。</p>':'')+'<div class="columns"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+history(),analysis()][tab]+'</section></div><nav>'+['總覽','庫存','紀錄','分析'].map((x,i)=>btn('tab:'+i,I(['wallet','vault','list-checks','chart-no-axes-combined'][i])+x,tab===i?'on':'')).join('')+'</nav>'
  document.documentElement.classList.toggle('dark',!!db.dark)
 }
 function boundaryWeek(){const p=period;period=0;const t=boundary();period=p;return t}
@@ -80,12 +80,12 @@ function edit(){
  sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>','<div><small>'+(audit?'盤點差額':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
  update()
 }
-function update(){
+function update(rows=$('#rows'),category=d.cat){
  const b=db.boxes[d.src],audit=d.op===2
- const rows=$('#rows')
+ const preview=!rows.isConnected
  d.q.forEach((q,i)=>{
- if(groupOf(i)!==d.cat||limited()&&!b.q[i])return
- let r=$('#r'+i)
+ if(groupOf(i)!==category||limited()&&!b.q[i])return
+ let r=rows.querySelector('#r'+i)
  if(!r){
  r=document.createElement('div');r.id='r'+i;r.className='count'
  r.innerHTML=btn('plus:'+i,'<i>'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small></small></span>')+btn('minus:'+i,'−','step')+btn('qty:'+i,'','qty')+btn('plus:'+i,'＋','step')
@@ -98,6 +98,7 @@ function update(){
  r.children[3].disabled=q>=maxQty(i)
  })
  if(!rows.children.length)rows.textContent='呢個分類未有庫存'
+ if(preview)return
  $('#amount').textContent=money(amount())
  $('[data-act=review]').disabled=!audit&&!sum(d.q)
  $('[data-act=undo]').disabled=!stack.length
@@ -293,25 +294,141 @@ function act(command){if(busy||!db)return
 dlg.oncancel=e=>{e.preventDefault();dismiss()}
 
 let timer,repeat,pressed=false,point
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function stop(){clearTimeout(timer);clearInterval(repeat)}
+function gesture(target){
+ const tabs=target.closest('.tabs')
+ if(dlg.open){
+  if(layer!=='edit'||!target.closest('#rows,.tabs'))return
+  if(target.closest('.step,.qty'))return
+  return ['category',d.cat,3,$('#rows'),$('dialog .tabs')]
+ }
+ if(!main.querySelector('nav'))return
+ if(tab===1&&(tabs||target.closest('.denoms')))return ['cat',cat,3,$('.denoms'),$('main .tabs')]
+ if(tab===3&&tabs)return ['period',period,3,$('.columns'),$('main .tabs')]
+ return ['tab',tab,4,$('.columns'),$('nav')]
+}
+// Build just the neighbouring view off-screen without touching a draft or saving.
+function neighbor(g,index){
+ if(g.kind==='category'){
+  const rows=document.createElement('div')
+  update(rows,index)
+  return rows
+ }
+ const holder=document.createElement('div'),old=[tab,cat,period]
+ try{
+  if(g.kind==='tab')tab=index
+  else if(g.kind==='cat')cat=index
+  else period=index
+  render(holder)
+  return holder.querySelector(g.kind==='cat'?'.denoms':'.columns')
+ }finally{[tab,cat,period]=old}
+}
+function move(g,x){
+ const dir=-Math.sign(x),next=g.index+dir
+ const valid=next>=0&&next<g.count&&dir!==0
+ if(g.dir!==dir){
+  g.preview?.remove()
+  g.dir=dir;g.preview=null
+  if(valid&&!reduced.matches){
+   const clone=neighbor(g,next)
+   clone.inert=true
+   clone.setAttribute('aria-hidden','true')
+   clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'))
+   clone.classList.add('preview')
+   g.preview=clone
+   g.frame.append(clone)
+  }
+ }
+ g.dx=valid?Math.max(-g.width,Math.min(g.width,x)):x*.14
+ g.next=valid?next:g.index
+ if(reduced.matches)return
+ g.view.style.translate=g.dx+'px'
+ if(g.preview)g.preview.style.translate=(g.dx+dir*g.width)+'px'
+ g.indicator.style.setProperty('--drag',(-g.dx/g.width*g.pitch)+'px')
+}
+function finish(g,commit){
+ if(!g.frame)return
+ const go=commit&&g.next!==g.index&&g.view.isConnected
+ const offset=g.dx+(go?g.dir*g.width:0)
+ const travel=-offset/g.width*g.pitch
+ g.indicator.classList.remove('dragging')
+ g.indicator.style.removeProperty('--drag')
+ g.view.style.translate=''
+ g.frame.replaceWith(g.view)
+ if(!g.view.isConnected)return
+ if(go)act(g.kind+':'+g.next)
+ if(reduced.matches)return
+ const view=go?$(g.kind==='cat'?'.denoms':g.kind==='category'?'#rows':'.columns'):g.view
+ const indicator=go?$(g.kind==='tab'?'nav .on':g.kind==='category'?'dialog .tabs .on':'main .tabs .on'):g.indicator
+ if(!view||!indicator)return
+ indicator.classList.remove('slide-choice')
+ indicator.style.setProperty('--travel',travel+'px')
+ void indicator.offsetWidth
+ indicator.classList.add('slide-choice')
+ view.classList.remove('page-in')
+ view.classList.add('settling')
+ view.animate([{translate:offset+'px'},{translate:'0px'}],{duration:205,easing:'cubic-bezier(.2,.8,.3,1)'})
+}
+function cancelDrag(){
+ stop()
+ const g=point;point=null
+ if(g){pressed=true;finish(g,false)}
+}
 document.addEventListener('pointerdown',e=>{
- stop();pressed=false
+ if(point)cancelDrag()
+ if(!e.isPrimary||e.button!==0||busy||!db||e.target.closest('input,.entry'))return
+ pressed=false
  const b=e.target.closest('[data-act]')
- point={x:e.clientX,y:e.clientY,b}
+ point={id:e.pointerId,x:e.clientX,y:e.clientY,b,start:e.timeStamp,route:gesture(e.target)}
  if(b?.dataset.act.startsWith('plus:'))timer=setTimeout(()=>{pressed=true;act(b.dataset.act);repeat=setInterval(()=>act(b.dataset.act),160)},460)
 })
-document.addEventListener('pointercancel',()=>{stop();point=null})
-window.addEventListener('blur',stop)
-document.addEventListener('pointerup',e=>{
- stop()
- if(!point)return
- const x=e.clientX-point.x,y=e.clientY-point.y
- if(layer==='edit'&&point.y<dlg.getBoundingClientRect().top+65&&y>85){pressed=true;dismiss()}
- if(Math.abs(x)>50&&Math.abs(y)<32){
- if(point.b?.dataset.act.startsWith('plus:')){pressed=true;act((x<0?'minus:':'plus:')+point.b.dataset.act.split(':')[1])}
- else if(tab===3&&!dlg.open){pressed=true;act('period:'+Math.max(0,Math.min(2,period+(x<0?1:-1))))}
+document.addEventListener('pointermove',e=>{
+ const g=point
+ if(!g||g.id!==e.pointerId||g.vertical||pressed&&!g.frame)return
+ const x=e.clientX-g.x,y=e.clientY-g.y
+ if(!g.frame){
+  if(Math.max(Math.abs(x),Math.abs(y))<8)return
+  stop()
+  if(Math.abs(x)<Math.abs(y)*1.2){g.vertical=true;return}
+  if(!g.route)return
+  const [kind,index,count,view,bar]=g.route
+  if(!view?.isConnected||!bar?.isConnected)return cancelDrag()
+  const frame=document.createElement('div'),indicator=bar.querySelector('.on')
+  frame.className='swipe-frame'
+  const pitch=bar.children[1].getBoundingClientRect().left-bar.children[0].getBoundingClientRect().left
+  Object.assign(g,{kind,index,count,view,frame,indicator,pitch,width:view.offsetWidth||1})
+  pressed=true
+  document.body.setPointerCapture(e.pointerId)
+  view.before(frame);frame.append(view)
+  indicator.classList.add('dragging')
+  g.speed=0
  }
- point=null
+ if(e.timeStamp-(g.lastTime??g.start)>=12){
+  g.speed=(x-(g.lastX||0))/(e.timeStamp-(g.lastTime??g.start))
+  g.lastX=x;g.lastTime=e.timeStamp
+ }
+ move(g,x)
+})
+document.addEventListener('pointercancel',cancelDrag)
+window.addEventListener('blur',cancelDrag)
+window.addEventListener('resize',cancelDrag)
+document.addEventListener('pointerup',e=>{
+ const g=point
+ if(!g||g.id!==e.pointerId)return
+ stop();point=null
+ const x=e.clientX-g.x,y=e.clientY-g.y
+ if(g.frame){
+  move(g,x)
+  const fast=e.timeStamp-g.lastTime<90&&g.speed*Math.sign(x)>.45
+  finish(g,Math.abs(x)>Math.min(110,g.width*.25)||fast&&Math.abs(x)>28)
+  return
+ }
+ if(pressed)return
+ if(layer==='edit'&&g.y<dlg.getBoundingClientRect().top+65&&y>85){pressed=true;dismiss()}
+ else if(Math.abs(x)>50&&Math.abs(y)<32&&g.b?.dataset.act.startsWith('plus:')){
+  pressed=true;act((x<0?'minus:':'plus:')+g.b.dataset.act.split(':')[1])
+ }
 })
 document.addEventListener('click',e=>{if(pressed&&e.detail){pressed=false;return}const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)})
 connect(state=>{

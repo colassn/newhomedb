@@ -121,3 +121,28 @@ nav button.on:before{border-radius:30px;background:color-mix(in srgb,var(--t) 13
  @keyframes glide{from{transform:translateX(var(--travel))}to{transform:translateX(0)}}
  @keyframes scan{to{transform:translateX(110%)}}
 }
+body,main,nav,.tabs,#rows,.count .step{touch-action:pan-y pinch-zoom}
+nav,.tabs,.columns,#rows{user-select:none;-webkit-user-select:none}
+.swipe-frame{position:relative;overflow:clip;min-width:0;grid-column:1/-1}
+.swipe-frame>.preview{position:absolute;inset:0 0 auto;pointer-events:none}
+.swipe-frame>*{will-change:translate;animation:none!important}
+.dragging:before{animation:none!important;transform:translateX(var(--drag,0px))!important}
+.settling .line,.settling{animation:none!important}
+button:enabled:active{background-color:color-mix(in srgb,var(--t) 10%,var(--panel));color:var(--ink)}
+input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--t) 22%,transparent)}
+@media(prefers-reduced-motion:no-preference){
+ button,input{transition:transform 155ms ease-out,box-shadow 170ms,background-color 150ms,color 150ms,filter 150ms}
+ button:enabled:active{transition-duration:55ms;transform:scale(.965)}
+ button:focus-visible,input:focus{animation:focus-in 180ms ease-out}
+ @keyframes focus-in{from{scale:.98}}
+ @media(hover:hover){
+  button:enabled:hover{box-shadow:inset 0 0 0 60px color-mix(in srgb,currentColor 7%,transparent);transform:translateY(-1px)}
+  button:enabled:hover:active{transform:scale(.965)}
+  input:hover{filter:brightness(.96)}
+ }
+}
+main>.columns,main>.swipe-frame{min-height:45dvh;align-content:start}
+.swipe-frame>.columns{align-content:start}
+#rows{min-height:68px}
+.tabs:has(.slide-choice)~.denoms:not(.settling){animation:reveal 220ms ease-out}
+@media(prefers-reduced-motion:reduce){.tabs:has(.slide-choice)~.denoms{animation:none}}
