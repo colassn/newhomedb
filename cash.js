@@ -1,4 +1,4 @@
-import {connect,write,logout} from './cloud.js'
+import {connect,write,logout} from './cloud.js?v=4'
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog'),I=k=>icons[k]
 const tones=['var(--in)','var(--out)','var(--audit)','var(--move)'],opIcons=['arrow-down-left','arrow-up-right','list-checks','arrow-down-left']
 const zero=()=>hkd.map(()=>0),sum=q=>q.reduce((s,n,i)=>s+n*hkd[i],0),money=v=>(v<0?'− ':'')+'HK$ '+(Math.abs(v)/100).toLocaleString('en-HK',{minimumFractionDigits:2}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -50,7 +50,7 @@ function render(){
  const overview='<div class="hero"><small>全部現金 · HKD</small><strong class="big"><span>HK$</span> '+money(all).slice(4)+'</strong>'+btn('tab:3','較上週末　'+money(all-at(boundaryWeek()))+I('chevron-right'),'link')+'</div>'+ops+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="panel">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?Math.floor((now()-audit.at)/day)+' 日前':'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+history(3)
  const box=db.boxes[stockBox]
  const stock='<h2>選擇保管箱</h2>'+db.boxes.map((b,i)=>line((i===stockBox?'✓　':'')+name(i),money(sum(b.q)),'box:'+i)).join('')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+buttons(units,cat,'cat')+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')
- main.innerHTML='<header><div><small>PersonalOS　／　雲端</small><h1>現金管理</h1></div>'+btn('settings',I('settings-2')+'<small>設定</small>')+'</header>'+(volatile?'<p class="error">瀏覽器未能保存，請勿關閉。</p>':'')+'<div class="columns"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+history(),analysis()][tab]+'</section></div><nav>'+['總覽','庫存','紀錄','分析'].map((x,i)=>btn('tab:'+i,I(['wallet','vault','list-checks','chart-no-axes-combined'][i])+x,tab===i?'on':'')).join('')+'</nav>'
+ main.innerHTML='<header><div><small>PersonalOS　／　雲端</small><h1>現金管理</h1></div>'+btn('settings',I('settings-2')+'<small>設定</small>').replace('<button','<button aria-label="設定"')+'</header>'+(volatile?'<p class="error">瀏覽器未能保存，請勿關閉。</p>':'')+'<div class="columns"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+history(),analysis()][tab]+'</section></div><nav>'+['總覽','庫存','紀錄','分析'].map((x,i)=>btn('tab:'+i,I(['wallet','vault','list-checks','chart-no-axes-combined'][i])+x,tab===i?'on':'')).join('')+'</nav>'
  document.documentElement.classList.toggle('dark',!!db.dark)
 }
 function boundaryWeek(){const p=period;period=0;const t=boundary();period=p;return t}
@@ -58,7 +58,10 @@ function sheet(title,body,foot='',wide=false){
  dlg.style.setProperty('--tone',d&&['edit','review','done','keypad','smart'].includes(layer)?tones[d.op]:'var(--t)')
  dlg.className=wide?'wide':''
  dlg.innerHTML='<header><h1>'+title+'</h1><button aria-label="關閉" data-act="close">'+I('x')+'</button></header><div class="content">'+body+'</div>'+(foot?'<footer>'+foot+'</footer>':'')
+ const stepChanged=dlg.open && dlg.dataset.step!==layer
+ dlg.dataset.step=layer
  if(!dlg.open)dlg.showModal()
+ else if(stepChanged)dlg.querySelector('.content').classList.add('step-in')
 }
 function close(){dlg.close();layer='';render()}
 function begin(op,src){
@@ -198,15 +201,40 @@ function dismiss(){if(busy)return
 }
 function start(i){begin(i,tab===1?stockBox:db.last)}
 let nextOp=0
+function switchView(selector,change){
+ const old=$(selector)
+ const pos=old.getBoundingClientRect().left
+ const focus=old.parentElement.contains(document.activeElement)
+ const scroll=dlg.open?dlg.querySelector('.content').scrollTop:0
+ change()
+ const target=$(selector)
+ if(dlg.open)dlg.querySelector('.content').scrollTop=scroll
+ if(focus)target.focus({preventScroll:true})
+ const distance=pos-target.getBoundingClientRect().left
+ if(!distance)return
+ target.style.setProperty('--travel',distance+'px')
+ target.parentElement.parentElement.style.setProperty('--shift',-Math.sign(distance)*20+'px')
+ target.classList.add('slide-choice')
+}
 function act(command){if(busy||!db)return
  const [a,arg]=command.split(':'),i=+arg
  switch(a){
  case 'logout':return logout()
- case 'tab':tab=i;render();scrollTo(0,0);return
+ case 'tab':{
+ const direction=Math.sign(i-tab)
+ if(!direction)return;switchView("nav .on",()=>{tab=i;render()});scrollTo(0,0)
+ if(direction){
+  const pane=main.querySelector('.columns')
+  pane.style.setProperty('--shift',direction*12+'px')
+  pane.classList.add('page-in')
+  main.querySelector('nav .on').classList.add('selected')
+ }
+ return
+ }
  case 'box':stockBox=i;cat=0;break
- case 'cat':cat=i;break
+ case 'cat':if(cat===i)return;return switchView('main .tabs .on',()=>{cat=i;render()})
  case 'table':table=!table;break
- case 'period':period=i;break
+ case 'period':if(period===i)return;return switchView('main .tabs .on',()=>{period=i;render()})
  case 'settings':layer='settings';return sheet('設定',btn('theme',db.dark?'切換淺色':'切換深色','line')+'<h3>大額提示門檻（HK$）</h3><input id="limit" inputmode="decimal" value="'+(db.limit||50000)/100+'"><small id="err" class="error"></small><p class="info">獨立雲端帳簿</p>'+btn('logout','登出','line')+'<p></p>',btn('limit','儲存','primary'))
  case 'theme':db.dark=!db.dark;save();return close()
  case 'limit':case 'saveGoal':{
@@ -231,7 +259,7 @@ function act(command){if(busy||!db)return
  case 'op':if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i)
  case 'replace':db.draft=null;save();return start(nextOp)
  case 'resume':d=structuredClone(db.draft);stack=[];return edit()
- case 'category':d.cat=i;if(db.draft)draft();return edit()
+ case 'category':if(d.cat===i)return;return switchView('dialog .tabs .on',()=>{d.cat=i;if(db.draft)draft();edit()})
  case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',db.boxes.map((b,j)=>i&&j===d.src?'':line(name(j),money(sum(b.q)),(i?'dest:':'src:')+j)).join(''))
  case 'dest':d.dst=i;draft();return edit()
  case 'src':if(i===d.src)return edit()

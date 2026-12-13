@@ -41,7 +41,7 @@ section{min-width:0}.line{width:100%;text-align:left;padding:12px 0;border-botto
 .primary{background:var(--tone,var(--t));color:var(--inv);flex:1}
 .secondary{background:var(--soft)}
 dialog{width:min(94vw,560px);border:0;border-radius:24px;max-height:94dvh;padding:0;color:inherit;background:var(--panel);overflow:hidden;box-shadow:0 24px 90px #0002}
-dialog[open]{display:flex;flex-direction:column}
+dialog{flex-direction:column}dialog[open]{display:flex}
 dialog::backdrop{background:#0e172d55;backdrop-filter:blur(5px)}
 dialog header{padding:13px 20px 6px;flex:none}
 dialog header h1{font-size:23px}
@@ -75,3 +75,49 @@ body:has(dialog[open]){overflow:hidden}
 dialog header{touch-action:none}
 header button:has(small){width:auto;background:none}header button:has(small) small{display:none}
 main .columns{touch-action:pan-y}
+
+@media(prefers-reduced-motion:no-preference){
+ button{transition:transform 160ms ease-out,background-color 130ms,color 130ms}
+ button:active{transition-duration:55ms}
+ .ops button:active i{scale:.92}
+ .ops i{transition:scale 180ms cubic-bezier(.2,.8,.3,1.5)}
+ .page-in,.step-in{animation:reveal 185ms cubic-bezier(.2,.72,.3,1)}
+ .selected svg,.badge{animation:settle 260ms cubic-bezier(.2,.85,.32,1.25)}
+ dialog[open]{animation:enter-sheet 230ms cubic-bezier(.18,.8,.25,1)}
+ dialog[open]::backdrop{animation:shade 170ms ease-out}
+ @media(max-width:650px){dialog{--lift:48px;--start-scale:1}}
+ @supports (transition-behavior:allow-discrete){
+  dialog:not([open]){opacity:0;transform:translateY(var(--lift,10px)) scale(var(--start-scale,.98));transition:opacity 125ms,transform 125ms,overlay 125ms allow-discrete,display 125ms allow-discrete}
+  dialog:not([open])::backdrop{opacity:0;transition:opacity 125ms,overlay 125ms allow-discrete,display 125ms allow-discrete}
+ }
+ @keyframes enter-sheet{from{opacity:0;transform:translateY(var(--lift,10px)) scale(var(--start-scale,.97))}}
+ @keyframes reveal{from{opacity:.35;transform:translateX(var(--shift,6px))}}
+ @keyframes settle{from{scale:.8;opacity:.6}70%{scale:1.06}to{scale:1}}
+ @keyframes shade{from{opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
+.entry{min-height:calc(100dvh - 80px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.entry .brand{color:var(--t);font-weight:700;letter-spacing:-.5px;font-size:18px}
+.wallet-logo{width:112px;height:100px;margin:48px 0 18px;stroke:none}
+.entry h1{font-size:34px}
+.entry p{color:var(--sub);margin:12px 0 32px;max-width:320px}
+.entry button{flex:none;width:min(100%,320px);min-height:54px;gap:12px}
+.entry button[hidden],.entry:has(button:not([hidden])) .loading{display:none}
+.entry small{margin-top:28px}
+.loading{width:150px;height:4px;border-radius:5px;background:var(--soft);overflow:hidden;margin:25px 0}
+.loading:before{content:'';display:block;width:48%;height:100%;background:var(--t);border-radius:5px}
+main:has(.entry){padding-block:20px}
+nav button,.tabs button{position:relative;isolation:isolate}
+.tabs .on{background:none;box-shadow:none}
+nav button.on:before,.tabs .on:before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--panel);box-shadow:0 1px 4px #0001}
+nav button.on:before{border-radius:30px;background:color-mix(in srgb,var(--t) 13%,transparent);box-shadow:none}
+@media(prefers-reduced-motion:no-preference){
+ .entry{animation:shade .23s ease-out}
+ .wallet-logo{animation:settle .36s ease-out}
+ .loading:before{animation:scan 1s ease-in-out infinite alternate}
+ .slide-choice:before{animation:glide 330ms cubic-bezier(.21,.85,.25,1.05)}
+ .slide-choice svg{animation:settle 280ms ease-out}
+ .tabs:has(.slide-choice)~.line,.tabs:has(.slide-choice)~#rows{animation:reveal 240ms cubic-bezier(.2,.72,.3,1)}
+ @keyframes glide{from{transform:translateX(var(--travel))}to{transform:translateX(0)}}
+ @keyframes scan{to{transform:translateX(110%)}}
+}
