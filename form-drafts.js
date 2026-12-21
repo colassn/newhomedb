@@ -42,7 +42,7 @@ function setSavedFields(){
  for(const el of dlg.querySelectorAll('input'))if(typeof values[el.id]==='string')el.value=values[el.id]
  if(['goal','new'].includes(layer)){
   const color=Number(values.tone)
-  if(palettes[color])paintColor(color)
+  if(palettes[color])paintColor(color);syncSymbol()
  }
 }
 function paintColor(i){

@@ -77,7 +77,7 @@ function planDetail(i){
  const detail=active?line('應收',money(rate))+line('實收','<span class="success">'+money(paid)+'</span>')+(waived?line('已豁免',money(waived)):'')+line('所選月份尚欠',money(due))+track((rate-due)/rate*100):p.until&&month>p.until?'<p class="info">訂閱已於 '+esc(p.until)+' 結束</p>':'<p class="info">未到開始月份 '+esc(p.from)+'</p>'
  const history=p.payments.map((x,j)=>line(esc(x.month)+' '+(x.waive?'豁免':'實收')+'<small>'+time(x.at)+'</small>',money(x.amount),'fixFee:'+i+'-'+j)).join('')
  const changes=(p.changes||[]).map(x=>line(esc(x.month)+' 更正'+(x.waive?'豁免':'收款')+'<small>'+time(x.at)+'</small>',money(x.before)+' → '+money(x.after))).join('')
- return prev+detail+line('截至本月累計尚欠',money(cumulativeDue(p)))+(active?field('fee','收款 HK$（多付抵扣往後月份）').replace('<input','<input inputmode="decimal"'):'')+errorSlot+btn('planSettings:'+i,'管理月費及提醒','link')+'<h2>收款紀錄</h2>'+(history||'<small>未有收款</small>')+(changes?'<h2>更正紀錄</h2>'+changes:'')
+ return prev+monthStrip(i,p,month)+detail+line('截至本月累計尚欠',money(cumulativeDue(p)))+(active?field('fee','收款 HK$（多付抵扣往後月份）').replace('<input','<input inputmode="decimal"'):'')+errorSlot+btn('planSettings:'+i,'管理月費及提醒','link')+'<h2>收款紀錄</h2>'+(history||'<small>未有收款</small>')+(changes?'<h2>更正紀錄</h2>'+changes:'')
 }
 function feeCorrection(arg,value){
  const [i,j]=arg.split('-').map(Number),p=L().plans[i],x=p.payments[j]

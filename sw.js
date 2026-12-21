@@ -1,7 +1,7 @@
 const prefix='white-web-'+self.registration.scope
-const version=prefix+'v08ffa459fc9d'
+const version=prefix+'v1a225dcd13aa'
 const weatherIcons=[50,51,52,53,54,60,61,62,63,64,65,70,71,72,73,74,75,76,77,80,81,82,83,84,85,90,91,92,93].map(n=>new URL('weather-'+n+'.png',self.registration.scope).href)
-const urls=['./','./index.html','./cash.css','./white.css','./white.js','./network.js','./memo-model.js','./ledger-model.js','./weather.js','./display-device.js','./sync-ui.js','./cash.js','./cash-insights.js','./form-drafts.js','./loan-insights.js','./field-pad.js','./friends.js','./currency.js','./icons.js','./app.webmanifest','./icon-192.png','./icon-512.png'].map(f=>new URL(f,self.registration.scope).href)
+const urls=['./','./index.html','./cash.css','./white.css','./white.js','./network.js','./memo-model.js','./ledger-model.js','./weather.js','./display-device.js','./sync-ui.js','./upgrade.js','./cash.js','./cash-insights.js','./form-drafts.js','./loan-insights.js','./field-pad.js','./friends.js','./currency.js','./icons.js','./app.webmanifest','./icon-192.png','./icon-512.png'].map(f=>new URL(f,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(urls.map(url=>new Request(url,{cache:'reload'}))))))
 // A second app installed below this scope may share the origin. Its version
 // follows its own path and must survive activation of the parent worker.

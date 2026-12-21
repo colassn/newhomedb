@@ -15,12 +15,12 @@ function goal(i){
  const v=i<0?total():sum(db.boxes[i].q),g=i<0?db.goal:db.boxes[i].goal,p=g?v/g*100:0
  if(i>=0){
   const tone=palettes[db.boxes[i].color]||'var(--t)'
-  return `<button class="vaultRow" data-act="goal:${i}" style="--vault:${tone}">
-   <span class="vaultTop"><span class="vaultName">${name(i)}${dot(db.boxes[i].color)}</span><b>${money(v)}</b></span>
+  return `<div class="boxEntry"><button class="vaultRow" data-act="boxView:${i}" style="--vault:${tone}">
+   <span class="vaultTop"><span class="vaultName">${boxIcon(i)}${name(i)}</span><b>${money(v)}</b></span>
    <small class="vaultMeta"><span>${g?'目標 '+money(g):'未設目標'}</span>${g?'<span>'+p.toFixed(1)+'%</span>':''}</small>
    ${g?'<span class="track"><i style="width:'+Math.min(100,p)+'%"></i></span>':''}
    ${I('chevron-right')}
-  </button>`
+  </button><button class="boxEdit" data-act="goal:${i}" aria-label="編輯${name(i)}">${mark31('edit')}</button></div>`
  }
  return '<button class="line" data-act="goal:'+i+'">'+(i<0?I('vault'):dot(db.boxes[i].color))+'<span>'+(i<0?'總儲蓄目標':name(i))+'<small>'+(g?'目標 '+money(g):'未設目標')+'</small></span><b>'+(i<0?p.toFixed(1)+'%':money(v))+(g?track(p):'')+'</b>'+I('chevron-right')+'</button>'
 }
@@ -50,7 +50,7 @@ let analysisBox=-1
 let page=0,sub='',person=-1,loanTab=0
 const labels=['首頁','現金','借還','備忘'],glyphs=['house','wallet','hand-coins','notebook-pen']
 const pages=['PersonalOS','現金管理','借還款','備忘錄']
-const secondary={sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
+const secondary={boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
 const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,7,8],theme:'light'}}
 const pref=()=>modules.prefs
 const darkMode=matchMedia('(prefers-color-scheme:dark)')
@@ -74,16 +74,22 @@ function render(root=main){
   if(root===main){syncHistory();updateDevices()}
   return
  }
+ const previous=root===main&&root.querySelector('.balance,.big')?.textContent
  const content=sub?extra():page===0?home():page===1?cashBody():page===2?loans():notes()
  const header=whiteHeader()
  const switches=root===main?captureSwitches():null
  root.innerHTML='<div class="screen">'+header+content+'</div>'+(sub?'':dock())
  if(sub==='cashset')preparePadFields(root)
+ const figure=root.querySelector('.balance,.big')
+ if(previous&&figure&&previous!==figure.textContent&&!reduced.matches&&!pref().still)figure.animate([{translate:'0 5px',opacity:.65},{translate:'0px',opacity:1}],{duration:165})
  if(root===main){restoreSwitches(switches);homeSize();syncHistory();updateDevices();if(sub==='preferences')showDeviceStatus()}
 }
 let trail=[],positions=[0,0,0,0]
 function openPage(key){
- if(sub===key||maskedDisplay())return
+ if(maskedDisplay())return
+ if(key==='clock'){showWatch31=true;key='display';if(sub==='display')return render()}
+ else if(key==='display')showWatch31=false
+ if(sub===key)return
  if(dlg.open)close()
  trail.push([sub,scrollY,$('#find')?.value]);sub=key;if(key==="display")hidden=!!pref().privateDisplay;updatePrivacy();manageWake();render();scrollTo(0,0);$('.screen').classList.add('page-in')
 }
@@ -109,14 +115,14 @@ function go(i){
 }
 
 const shortcuts=[
- ['現金管理','wallet','page:1'],['借還款','hand-coins','page:2'],['備忘錄','notebook-pen','page:3'],['展示模式','monitor','open:display'],['時鐘','calendar-days','open:clock'],['香港天氣','monitor','open:weather'],['收入','arrow-down-left','fast:0'],['借出','hand-coins','lend'],['快速備忘','notebook-pen','note'],['支出','arrow-up-right','fast:1'],['收款','coins','receive'],['盤點','list-checks','fast:2'],['轉移','banknote','fast:3'],['搜尋','layout-grid','open:search'],['設定','settings-2','settings']]
+ ['現金管理','wallet','page:1'],['借還款','hand-coins','page:2'],['備忘錄','notebook-pen','page:3'],['展示模式','monitor','open:display'],['展示秒錶','calendar-days','open:clock'],['香港天氣','monitor','open:weather'],['收入','arrow-down-left','fast:0'],['借出','hand-coins','lend'],['快速備忘','notebook-pen','note'],['支出','arrow-up-right','fast:1'],['收款','coins','receive'],['盤點','list-checks','fast:2'],['轉移','banknote','fast:3'],['搜尋','layout-grid','open:search'],['設定','settings-2','settings']]
 function tiles(ids){
  return '<div class="ops'+(pref().iconsOnly?' tileIconOnly':'')+'">'+ids.map(i=>{const [title,icon,cmd]=shortcuts[i];return '<button aria-label="'+title+'" data-act="'+cmd+'" style="--tone:'+tones[[0,3,2,3,2,3,0,1,2,1,0,2,3,3,0][i]]+'"><i>'+I(icon)+'</i>'+(pref().iconsOnly?'':title)+'</button>'}).join('')+'</div>'
 }
 const listPeople=()=>modules.loans.people.map((x,i)=>[x,i,remaining(i)]).filter(x=>x[2]>0)
 const personName=i=>esc(modules.loans.people[i].name)
 function unpaid(){return listPeople().map(([x,i,v])=>line(personName(i),money(v),'person:'+i)).join('')||'<small>目前沒有未還款項</small>'}
-function todo(){return modules.memos.items.map((x,i)=>x.done?'':line(esc(x.text),'待辦','note:'+i)).join('')||'<small>今日沒有待辦</small>'}
+function todo(){return modules.memos.items.map((x,i)=>x.done||x.general?'':line(esc(x.text),'待辦','note:'+i)).join('')||'<small>今日沒有待辦</small>'}
 function home(){return whiteHome()}
 function toggle(key,label,on){
  return '<button class="line" role="switch" aria-checked="'+!!on+'" data-act="toggle:'+key+'">'+label+'<i class="switch"></i></button>'
@@ -249,7 +255,7 @@ function validateCopy(raw){
  checkedIds(x.log)
  checkedInputs(x.inputDrafts)
  if(!Number.isInteger(x.last)||!x.boxes[x.last]||!timestamp(x.created)||x.goal<0||!Number.isSafeInteger(x.boxes.reduce((s,b)=>s+sum(b.q),0)))throw Error()
- if(x.boxes.some(b=>!b.name.trim()||b.goal<0||!Number.isInteger(b.color)||!palettes[b.color]||b.created!==undefined&&!timestamp(b.created)))throw Error()
+ if(x.boxes.some(b=>!b.name.trim()||b.symbol!=null&&(!Number.isInteger(b.symbol)||!boxMarks[b.symbol])||b.goal<0||!Number.isInteger(b.color)||!palettes[b.color]||b.created!==undefined&&!timestamp(b.created)))throw Error()
  if(x.limit!=null&&(!Number.isSafeInteger(x.limit)||x.limit<=0))throw Error()
  for(const e of x.log)if(!Number.isSafeInteger(e.at)||!Array.isArray(e.delta)||e.delta.length!==13||e.delta.some((n,i)=>!Number.isSafeInteger(n)||e.before[i]+n!==e.after[i])||e.op===3&&(!x.boxes[e.dst]||!qty(e.destBefore)||!qty(e.destAfter)))throw Error()
  // Walk backwards from current inventory. The opening balances need not be zero.
@@ -404,6 +410,7 @@ function settingsPage(){
  return '<h2>帳戶</h2><section class="panel">'+line('登入與安全',net?'擁有人':'本機','open:security')+line('備忘同步',syncLabel(),'open:sync')+'</section><h2>個人化</h2><section class="panel">'+line('外觀與動態','','open:appearance')+toggle('dark','深色模式',isDark())+toggle('system','跟隨系統',pref().theme==='system')+line('首頁與捷徑','','open:layout')+'</section><h2>功能</h2><section class="panel">'+line('現金管理','','open:cashset')+line('展示、借還與備忘','','open:preferences')+line('備份及還原','','open:backup')+'</section>'
 }
 function extra(){
+ if(sub==='boxView')return vaultPage()
  if(sub==='layout')return layout()
  if(sub==='library')return tiles(shortcuts.map((_,i)=>i))
  if(sub==='search')return '<input id="find" aria-label="搜尋" placeholder="搜尋功能、人物、備忘或保管箱"><section id="matches">'+results('')+'</section>'
@@ -430,7 +437,7 @@ function syncPref(){render();return put('prefs')}
 function more(a,arg,i){
  const p=pref()
  switch(a){
- case 'vault':tab=1;stockBox=i;return go(1)
+ case 'vault':case 'boxView':if(!db.boxes[i])return;box31=i;unit31=span31=0;return openPage('boxView')
  case 'toggle':
  if(arg==='biometric')return configureDevice()
  if(['completed','remind','displaySystem'].includes(arg))p[arg]=p[arg]===false
@@ -547,11 +554,11 @@ function saveForm(){
  saveDraftModule('loans')
  }
  if(layer==='note'){
- modules.memos.draft={text:$('#memo').value,id:modules.memos.items[noteIndex]?.at,itemId:modules.memos.items[noteIndex]?.id}
+ modules.memos.draft={text:$('#memo').value,general:$('#kind31')?.getAttribute('aria-pressed')==='true',id:modules.memos.items[noteIndex]?.at,itemId:modules.memos.items[noteIndex]?.id}
  saveDraftModule('memos')
  }
 }
-document.addEventListener('input',e=>{if(['memo','who','reason'].includes(e.target.id))saveForm()})
+document.addEventListener('input',e=>{if(e.target.id==='memo'&&$('#chars31'))$('#chars31').textContent=e.target.value.length+' / 4000';if(['memo','who','reason'].includes(e.target.id))saveForm()})
 
 function loanDate(){
  const t=new Date((form.at||now())+28800000)
@@ -645,7 +652,7 @@ function subscription(i){
 }
 function notes(){return memoView()}
 function allMemoRows(){
- return modules.memos.items.map((m,j)=>line(esc(m.text),m.done?'已完成':'待辦','note:'+j)).join('')||'未有備忘'
+ return modules.memos.items.map((m,j)=>line(esc(m.text),m.done?'已完成':m.general?'一般備忘':'待辦','note:'+j)).join('')||'未有備忘'
 }
 async function moduleAction(a,arg,i){
  switch(a){
@@ -787,17 +794,20 @@ async function moduleAction(a,arg,i){
  case 'resumeNote':{layer='resumeMemo'
  const draft=modules.memos.draft
  const idx=modules.memos.items.findIndex(x=>draft.itemId?x.id===draft.itemId:x.at===draft.id)
- moduleAction('note','',idx);$('#memo').value=draft.text;return}
+ moduleAction('note','',idx);$('#memo').value=draft.text;if(draft.general!=null)setKind31(draft.general);return}
  case 'note':if(modules.memos.draft&&layer!=='resumeMemo'){layer='recover';return sheet('未完成嘅備忘','選擇要保留嘅內容。',btn('restartNote:'+(arg??''),'放棄並重開','secondary')+btn('resumeNote','繼續草稿','primary'))}
- noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet('備忘錄','<textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="寫低一件事…">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
- case 'storeNote':case 'done':{
+ noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記低啲咩？">'+esc(modules.memos.items[i]?.text||'')+'</textarea><button id="kind31" class="link" data-act="kind31" aria-pressed="'+!!modules.memos.items[i]?.general+'">'+(modules.memos.items[i]?.general?'一般備忘':'待辦')+' ⇄</button><small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
+ case 'kind31':{const b=$('#kind31');const general=b.getAttribute('aria-pressed')!=='true';setKind31(general);saveForm();return}
+ case 'storeNote':case 'pin':case 'done':{
  const m=structuredClone(modules.memos)
- if(a==='done')m.items[i].done=m.items[i].done?0:now()
+ if(a==='pin')m.items[i].pinned=!m.items[i].pinned
+ else if(a==='done')m.items[i].done=m.items[i].done?0:now()
  else{
  const text=val('memo');if(!text)return failForm('請輸入內容')
  clearTimeout(draftTimer);delete m.draft
  if(i<0)m.items.unshift({id:crypto.randomUUID(),text,at:now(),done:0})
  else m.items[i].text=text
+ m.items[Math.max(0,i)].general=$('#kind31').getAttribute('aria-pressed')==='true'
  }
  const ok=await submitChange(()=>put('memos',m))
  if(ok){modules.memos=m;close()}return}
@@ -838,18 +848,17 @@ function reminders(){
 function displayPage(){
  if(sub==='weather')return '<div class="hero weather">'+weatherText+'</div><section id="weatherDetail">'+weatherDetail+'</section>'+(net?.lab?'':btn('refresh','更新觀測資料','primary'))
  const clock='<div class="clock">'+time(now()).slice(11)+':'+String(new Date().getSeconds()).padStart(2,'0')+'</div><small>'+date(now())+' 香港</small>'
- if(sub==='clock')return clock+'<h2>秒錶</h2><strong class="big" id="watch">'+watch()+'</strong><div class="flex">'+btn('reset','重設','secondary')+btn('watch',running?'暫停':'開始','primary')+btn('lap','分段','secondary')+'</div>'+laps.map((x,i)=>line('第 '+(i+1)+' 段',x)).join('')
  return controlDisplay(clock)
 }
 function controlDisplay(clock){
  const tool=(key,title,icon)=>btn(key,I(icon)+'<span>'+title+'</span>','hubTool')
  const utilities='<div class="hubTools">'+tool('mask',hidden?'顯示資料':'私隱遮罩','monitor')+tool('full','全螢幕','layout-grid')+(hidden?'':tool('quick','快捷操作','plus'))+'</div><small id="wakeMsg" role="status">'+wakeLabel()+'</small>'
- const timeBlock='<section class="hubTime">'+(hidden?clock:btn('open:clock',clock,'hubClock'))+btn(hidden?'refresh':'open:weather','<span class="weather">'+weatherText+'</span>','hubWeather')+utilities+'</section>'
+ const timeBlock='<section class="hubTime">'+(hidden?clock:btn('watchToggle',clock+'<small>'+(showWatch31?'收起秒錶':'秒錶 ⌄')+'</small>','hubClock')+ (showWatch31?'<h2>秒錶</h2><strong class="big" id="watch">'+watch()+'</strong><div class="flex">'+btn('reset','重設','secondary')+btn('watch',running?'暫停':'開始','primary')+btn('lap','分段','secondary')+'</div>'+laps.map((x,i)=>line('第 '+(i+1)+' 段',x)).join(''):''))+btn(hidden?'refresh':'open:weather','<span class="weather">'+weatherText+'</span>','hubWeather')+utilities+'</section>'
  if(hidden)return '<div class="standby hub masked">'+timeBlock+'<section class="hubMask"><h2>已隱藏私人資料</h2><p role="status" id="maskMsg">'+(localStorage.getItem(credentialKey)?'顯示內容或退出展示前需驗證裝置。':'')+'</p></section></div>'
  const people=listPeople().sort((a,b)=>b[2]-a[2])
  const due=people.reduce((s,r)=>s+r[2],0)
  const fees=pref().remind===false?[]:L().plans.map((p,i)=>({p,i,due:cumulativeDue(p)})).filter(r=>r.due>0).sort((a,b)=>b.due-a.due)
- const tasks=modules.memos.items.filter(m=>!m.done)
+ const tasks=modules.memos.items.filter(m=>!m.done&&!m.general)
  const unique=new Set([...people.map(r=>r[1]),...fees.map(r=>r.p.person)])
  const brief='<div class="hubBrief"><b>'+unique.size+' 人待付款</b><small>借款 '+people.length+' 人'+(pref().remind===false?'':' · 訂閱 '+new Set(fees.map(r=>r.p.person)).size+' 人')+'</small></div>'
  const amount=v=>money(v).replace('HK$','<span>HK$</span>')
@@ -871,12 +880,14 @@ function controlDisplay(clock){
  for(const e of db.log)if((e.op===0||e.op===1)&&date(e.at)===date(now()))today[e.op]+=Math.abs(sum(e.delta))
  const cash='<section class="hubCash"><h2>現金管理'+btn('hubBoxes',db.boxes.length+' 個保管箱 ›','link')+'</h2><strong>'+amount(total())+'</strong><div class="hubFlows">'+['今日收入','今日支出'].map((title,i)=>'<div><small>'+title+'</small><b style="color:var(--'+(i?'out':'in')+')">'+(i?'− ':'+ ')+money(today[i])+'</b></div>').join('')+'</div></section>'
  const subs='<section class="hubFees"><h2>訂閱待收'+btn('plans','管理訂閱 ›','link')+'</h2>'+(pref().remind===false?'<small>已關閉訂閱提醒</small>':fees.length?'<small>'+new Set(fees.map(r=>r.p.person)).size+' 人 · 累計 '+money(fees.reduce((n,r)=>n+r.due,0))+'</small>'+fees.map(({p,i,due})=>line(personName(p.person)+'<small>'+esc(p.title)+' · '+(p.until&&p.until<monthKey()?'已結束':'提醒 '+reminderDate(p))+'</small>',money(due),'subscription:'+i)).join(''):'<small>目前沒有待收月費</small>')+'</section>'
- const memos='<section class="hubTasks"><h2>今日待辦 · '+tasks.length+btn('note','＋ 備忘','link')+'</h2>'+todo()+btn('allnotes','全部備忘 ›','link')+'</section>'
+ const notes31=modules.memos.items.map((m,i)=>({m,i})).filter(({m})=>m.general&&!m.done).sort((a,b)=>Number(!!b.m.pinned)-Number(!!a.m.pinned))
+ const memos='<section class="hubTasks"><h2>今日待辦 · '+tasks.length+btn('note','＋ 備忘','link')+'</h2>'+todo()+(notes31.length?'<h2>一般備忘</h2>'+notes31.map(({m,i})=>line(esc(m.text),m.pinned?'置頂':'備忘','note:'+i)).join(''):'')+btn('allnotes','全部備忘 ›','link')+'</section>'
  return '<div class="standby hub">'+timeBlock.replace('</section>',brief+'</section>')+loans+cash+subs+memos+'<section class="hubLinks"><h2>常用功能'+btn('open:library','全部功能 ›','link')+'</h2>'+tiles([6,9,7,10])+'<small data-status>'+esc(syncLabel())+'</small></section></div>'
 }
 async function displayAction(a,arg,i){
  switch(a){
- case 'hubBoxes':layer='hubBoxes';return sheet('保管箱結餘',db.boxes.map((b,i)=>line(name(i),money(sum(b.q)))).join('')+line('全部現金',money(total())),btn('finish','返回展示','secondary')+btn('page:1','現金管理','primary'))
+ case 'hubBoxes':layer='hubBoxes';return sheet('保管箱結餘',db.boxes.map((b,i)=>line(boxIcon(i)+name(i),money(sum(b.q)),'boxView:'+i)).join('')+line('全部現金',money(total())),btn('finish','返回展示','secondary')+btn('page:1','現金管理','primary'))
+ case 'watchToggle':showWatch31=!showWatch31;break
  case 'watch':if(running){elapsed+=performance.now()-running;running=0}else running=performance.now();scheduleClock();break
  case 'reset':elapsed=running=0;laps=[];break
  case 'lap':laps.push(watch());break
@@ -889,14 +900,14 @@ async function displayAction(a,arg,i){
 }
 function scheduleClock(){
  tick()
- clearTimeout(tickTimer);tickTimer=setTimeout(scheduleClock,running&&sub==='clock'&&!document.hidden?40:Math.max(30,1000-now()%1000))
+ clearTimeout(tickTimer);tickTimer=setTimeout(scheduleClock,running&&showWatch31&&sub==='display'&&!hidden&&!document.hidden?40:Math.max(30,1000-now()%1000))
 }
 scheduleClock()
 function put(key,data=modules[key]){return writeModule(key,data)}
 function cashBody(){
  const all=total(),parts=units.map((_,j)=>db.boxes.reduce((s,b)=>s+sum(b.q.map((q,i)=>groupOf(i)===j?q:0)),0))
  const audit=db.log.find(e=>e.op===2)
- const ops='<div class="ops">'+cashOps.map((o,i)=>'<button data-act="op:'+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?I('arrow-up-right')+I('arrow-down-left'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
+ const ops='<div class="ops">'+cashOps.map((o,i)=>'<button data-act="op:'+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?mark31('swap'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
  const overview='<div class="hero"><small>全部現金 · HKD</small><strong class="big"><span>HK$</span> '+money(all).slice(4)+'</strong>'+btn('tab:3',(db.created>boundaryWeek()?'上週末資料不足':'較上週末　'+money(all-at(boundaryWeek())))+I('chevron-right'),'link')+'</div>'+ops+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?(date(now())===date(audit.at)?'今日 '+time(audit.at).slice(11):date(audit.at)):'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+cashHistory(3)
  const box=db.boxes[stockBox]
  const stock='<h2>選擇保管箱</h2>'+db.boxes.map((b,i)=>line((i===stockBox?'✓　':'')+name(i),money(sum(b.q)),'box:'+i)).join('')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+quantityShare(stockBox)+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
@@ -915,7 +926,7 @@ function sheet(title,body,foot='',wide=false){
  if(!dlg.open){dlg.showModal();syncHistory()}
  else if(stepChanged)dlg.querySelector('.content').classList.add('step-in')
 }
-function close(){forgetRestore();comparison=null;net?.flushDrafts();stopInvite();cameraOff();photo=null;candidates=[];dlg.close();layer='';render();restoreFocus()}
+function close(){forgetRestore();comparison=null;net?.flushDrafts();stopInvite();dlg.close();layer='';render();restoreFocus()}
 function begin(op,src){
  if(op===3&&db.boxes.length<2){
   layer='secondBox'
@@ -935,17 +946,18 @@ function saveDraftModule(k){
 }
 function draft(){db.draft=structuredClone(d);saveDraftModule('cash')}
 function edit(){
- cameraOff()
+
  layer='edit'
  const b=db.boxes[d.src],audit=d.op===2
  const split=d.parts&&cashBatch().filter(e=>e.src!==d.src)
  const allocation=split?.length?'<div class="alloc"><small>同批分箱 · 點選可修改</small>'+split.map(e=>line(name(e.src),money(Math.abs(sum(e.delta))),'src:'+e.src)).join('')+'</div>':''
- const picker='<section>'+allocation+(d.adjusts?'<small>核對目前庫存 · 調整 '+time(d.adjusts)+' 紀錄</small>':'')+(d.op===0?btn('scan','相機點算','link'):'')+'<small>'+(d.op===3?'來源保管箱':'保管箱')+'</small>'+line(name(d.src),money(sum(b.q)),'pick:0')+(d.op===3?'<h3>轉入保管箱</h3>'+line(name(d.dst),money(sum(db.boxes[d.dst].q)),'pick:1'):'')+(d.op===1?btn('smart',I('coins')+'智能配搭','link'):'')+(audit?'<div class="info">未改動嘅面額沿用帳面數量。</div>':'')+ '<div class="flex"><small>點面額加一 · 點數量用鍵盤</small>'+btn('undo','撤銷','link')+'</div>'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+'</section>'
+ const picker='<section>'+allocation+(d.adjusts?'<small>核對目前庫存 · 調整 '+time(d.adjusts)+' 紀錄</small>':'')+(d.op<2?selector31():'<small>'+(d.op===3?'來源保管箱':'保管箱')+'</small>'+line(boxIcon(d.src)+name(d.src),money(sum(b.q)),'pick:0'))+(d.op===3?'<h3>轉入保管箱</h3>'+line(boxIcon(d.dst)+name(d.dst),money(sum(db.boxes[d.dst].q)),'pick:1'):'')+(d.op===1?btn('smart',I('coins')+'智能配搭','link'):'')+(audit?'<div class="info">未改動嘅面額沿用帳面數量。</div>':'')+ '<div class="flex"><small>點面額加一 · 點數量用鍵盤</small>'+btn('undo','撤銷','link')+'</div>'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+'</section>'
  sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>','<div><small>'+(audit?'盤點差額':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
  update()
 }
 function update(rows=$('#rows'),category=d.cat){
  const b=db.boxes[d.src],audit=d.op===2
+ rows.classList.toggle('gridCash31',d.op<2)
  const preview=!rows.isConnected
  d.q.forEach((q,i)=>{
  if(groupOf(i)!==category||limited()&&!b.q[i])return
@@ -964,6 +976,12 @@ function update(rows=$('#rows'),category=d.cat){
  if(!rows.children.length)rows.textContent='呢個分類未有庫存'
  if(preview)return
  $('#amount').textContent=money(amount())
+ if(d.op===0)dlg.querySelectorAll('.boxPicker31 button').forEach((el,i)=>{
+  const n=sum(i===d.src?d.q:d.parts?.[i]||zero())
+  let item=el.querySelector('.success')
+  if(n&&!item){item=document.createElement('small');item.className='success';el.append(item)}
+  if(item)item.textContent=n?'＋'+money(n):''
+ })
  $('[data-act=review]').disabled=!audit&&!amount()
  $('[data-act=undo]').disabled=!stack.length
 }
@@ -1126,7 +1144,7 @@ function goalForm(i){
  layer='goal';goalBox=i
  const saved=Number(fieldDraft()?.range);if(ranges.includes(saved))range=saved
  const b=db.boxes[i],v=b?sum(b.q):total(),g=b?b.goal:db.goal,progress=g?100*v/g:0
- sheet(b?name(i):'總儲蓄目標','<small>現有 '+money(v)+'　·　'+progress.toFixed(1)+'%</small>'+track(progress)+buttons(['30 日','90 日','全部'],range===30?0:range===90?1:2,'range')+estimate(i,range)+ (b?'<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" value="'+name(i)+'">'+colorsUI(b.color):'')+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="'+g/100+'"><small class="error" id="err"></small>'+goalHistory(i,g),btn('saveGoal','儲存設定','primary'))
+ sheet(b?name(i):'總儲蓄目標','<small>現有 '+money(v)+'　·　'+progress.toFixed(1)+'%</small>'+track(progress)+buttons(['30 日','90 日','全部'],range===30?0:range===90?1:2,'range')+estimate(i,range)+ (b?'<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" value="'+name(i)+'">'+colorsUI(b.color)+iconForm(b,i):'')+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="'+g/100+'"><small class="error" id="err"></small>'+goalHistory(i,g),btn('saveGoal','儲存設定','primary'))
  setSavedFields()
 }
 function colorsUI(c){
@@ -1149,15 +1167,13 @@ function dismiss(){if(busy)return
  }
  if(layer==='loanDate'&&datingCash){datingCash=false;return edit()}
  if(layer==='loanDate')return loanForm(form.type)
- if(layer==='identify')return scanReview()
- if(['scan','camera'].includes(layer)){cameraOff();photo=null;candidates=[];return edit()}
  if(['keypad','smart','pick','review','abandon','replan','editError'].includes(layer))return edit()
  if(layer==='edit'&&db.draft){
  layer='abandon';sheet('保留今次點算？','<p class="info">草稿未入帳，可稍後繼續。</p>'+btn('edit','繼續輸入','link'),btn('discard','放棄草稿','secondary')+btn('keep','保留草稿','primary'));return
  }
  close()
 }
-function start(i){begin(i,page===0&&!sub?(handBox??db.last):page===1&&tab===1?stockBox:db.last)}
+function start(i){begin(i,sub==='boxView'?box31:page===0&&!sub?(handBox??db.last):page===1&&tab===1?stockBox:db.last)}
 let nextOp=0
 function switchView(selector,change){
  const old=$(selector)
@@ -1178,7 +1194,7 @@ function act(command){if(busy||!db)return
  const [a,arg]=command.split(':'),i=+arg
  if(dlg.open&&['digit','key','preset','fullDebt','color','periodStep','unpick','friend','newFriend','allocate'].includes(a))resetError()
  if(maskedDisplay()&&!['mask','full','exit','back','refresh'].includes(a))return
- if(guestMode()&&!(a==='open'&&arg==='sync')&& !['pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
+ if(guestMode()&&!(a==='open'&&arg==='sync')&& !['pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
  switch(a){
  default:return more(a,arg,i)
  case 'filterOp':ledgerOp=i-1;return render()
@@ -1188,7 +1204,7 @@ function act(command){if(busy||!db)return
  case 'pad':return padKey(arg)
  case 'hand':if(i&&!L().people.length)return act('lend');if(handLoan===!!i)return;handLoan=!!i;render();$('.white').classList.add('page-in');return
  case 'inventory':tab=1;stockBox=handBox??db.last;return go(1)
- case 'handPick':layer='selectHome';return sheet(handLoan?'最近往來':'保管箱',handLoan?L().people.map((x,j)=>line(personName(j),money(remaining(j)),'handWho:'+j)).join(''):db.boxes.map((x,j)=>line(name(j),money(sum(x.q)),'handBox:'+j)).join(''))
+ case 'handPick':layer='selectHome';return sheet(handLoan?'最近往來':'保管箱',handLoan?L().people.map((x,j)=>line(personName(j),money(remaining(j)),'handWho:'+j)).join(''):choose31(handBox??db.last,'handBox'))
  case 'handWho':handPerson=i;return dlg.open?close():render()
  case 'handBox':handBox=i;return close()
  case 'bill':if(db.draft)return act('op:0');start(0);return change(i,1)
@@ -1210,20 +1226,6 @@ function act(command){if(busy||!db)return
  case 'table':table=!table;break
  case 'period':if(period===i)return;return switchView('.columns .tabs .on',()=>{period=i;render()})
  case 'page':return go(i)
- case 'scan':return scanStart()
- case 'snap':return snapPhoto()
- case 'identify':layer='identify';return sheet('物件 '+(i+1),hkd.map((_,j)=>btn('identifyAs:'+i+'-'+j,labelOf(j),'line')).join('')+btn('skip:'+i,'略過','line'),btn('backScan','返回覆核','secondary'))
- case 'skip':return calibrate(i,-2)
- case 'selectPhoto':return $('#cashPhoto').click()
- case 'manualAdd':candidates.push({index:-1,manual:true,coin:false});return act('identify:'+(candidates.length-1))
- case 'backScan':return scanReview()
- case 'identifyAs':return calibrate(...arg.split('-').map(Number))
- case 'acceptScan':{
- if(!candidates.some(x=>x.index>=0)||candidates.some(x=>x.index===-1))return failForm('請逐項選擇面額或略過')
- const q=d.q.slice()
- for(const x of candidates)if(x.index>=0)q[x.index]++
- if(q.some(n=>n>9999))return failForm('超出可輸入數量')
- stack.push(d.q.slice());d.q=q;draft();photo=null;candidates=[];return edit()}
  case 'quick':return quick()
  case 'fast':close();return act('op:'+i)
  case 'settings':return openPage('settings')
@@ -1238,10 +1240,14 @@ function act(command){if(busy||!db)return
  else{
  const title=$('#boxname').value.trim()
  if(!title||db.boxes.some((b,j)=>j!==goalBox&&b.name===title)){$('#err').textContent='請輸入未使用嘅名稱';return}
- next.boxes[goalBox]={...db.boxes[goalBox],name:title,goal:v,color:[...dlg.querySelectorAll('[data-act^="color"]')].findIndex(x=>x.textContent==='✓'),q:db.boxes[goalBox]?.q||zero(),created:db.boxes[goalBox]?.created||(goalBox>=db.boxes.length?now():db.created)}
+ next.boxes[goalBox]={...db.boxes[goalBox],name:title,goal:v,symbol:Number($('#symbol').value),color:[...dlg.querySelectorAll('[data-act^="color"]')].findIndex(x=>x.textContent==='✓'),q:db.boxes[goalBox]?.q||zero(),created:db.boxes[goalBox]?.created||(goalBox>=db.boxes.length?now():db.created)}
  }
  if(a==='saveGoal'&&next.inputDrafts)delete next.inputDrafts[draftKey()]
  return submitChange(()=>write(next)).then(ok=>{if(ok){db=next;close()}})}
+ case 'boxUnit':unit31=i;return render()
+ case 'boxSpan':span31=i;return render()
+ case 'symbol':$('#symbol').value=i;syncSymbol();return recordFields()
+ case 'feeMonth':if(layer!=='subscription'||!validMonth(arg))return;monthOffset=monthNumber(arg)-monthNumber(monthKey());return subscription(editingPlan)
  case 'goal':return goalForm(i)
  case 'range':{
  if(range===ranges[i])return
@@ -1253,13 +1259,13 @@ function act(command){if(busy||!db)return
  dlg.querySelector('.estimate').outerHTML=estimate(goalBox,range)
  if(fieldDraft())recordFields()
  return}
- case 'new':goalBox=db.boxes.length;layer='new';sheet('新增保管箱','<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" placeholder="例如：儲蓄箱">'+colorsUI(0)+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="0"><small class="error" id="err"></small>',btn('saveGoal','新增','primary'));return setSavedFields()
+ case 'new':goalBox=db.boxes.length;layer='new';sheet('新增保管箱','<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" placeholder="例如：儲蓄箱">'+colorsUI(0)+iconForm(null,goalBox)+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="0"><small class="error" id="err"></small>',btn('saveGoal','新增','primary'));return setSavedFields()
  case 'color':paintColor(i);return recordFields()
  case 'op':if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i)
  case 'replace':db.draft=null;save();return start(nextOp)
  case 'resume':d=structuredClone(db.draft);stack=[];return edit()
  case 'category':if(d.cat===i)return;return switchView('dialog .tabs .on',()=>{d.cat=i;if(db.draft)draft();edit()})
- case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',db.boxes.map((b,j)=>i&&j===d.src?'':line(name(j),money(sum(b.q)),(i?'dest:':'src:')+j)).join(''))
+ case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',choose31(i?d.dst:d.src,i?'dest':'src',i?d.src:-1))
  case 'dest':d.dst=i;draft();return edit()
  case 'src':if(i===d.src)return edit();if(d.op===0||d.op===1&&d.parts){switchCashBox(i);if(d.op===1){d.cat=groupOf(Math.max(0,db.boxes[i].q.findIndex(Boolean)));draft();edit()}return}
  if(db.draft){layer='pick';return sheet('切換保管箱？','<p class="info">逐箱分開記錄。切換會清除今次未入帳數量。</p>',btn('edit','返回','secondary')+btn('switch:'+i,'清除並切換','primary'))}
@@ -1311,7 +1317,8 @@ let timer,repeat,pressed=false,point
 const reduced={get matches(){return pref().still||matchMedia('(prefers-reduced-motion: reduce)').matches}}
 function stop(){clearTimeout(timer);clearInterval(repeat)}
 function gesture(target){
- if(target.closest('.plotArea,.loanFilters,.loanWindow'))return
+ if(sub==='boxView'&& !dlg.open &&target.closest('.denoms,.boxDetail section:first-child .tabs'))return ['boxUnit',unit31,3,$('.denoms'),$('.columns .tabs')]
+ if(target.closest('.memoRow,.plotArea,.loanFilters,.loanWindow'))return
  const tabs=target.closest('.tabs')
  if(dlg.open){
   if(layer==='goal'&&target.closest('.tabs,.estimate'))return ['range',ranges.indexOf(range),3,$('.estimate'),$('dialog .tabs')]
@@ -1328,6 +1335,7 @@ function gesture(target){
 }
 // Build just the neighbouring view off-screen without touching a draft or saving.
 function neighbor(g,index){
+ if(g.kind==='boxUnit'){const old=unit31,tmp=document.createElement('div');try{unit31=index;tmp.innerHTML=vaultPage();return tmp.querySelector('.denoms')}finally{unit31=old}}
  if(g.kind==='range'){const tmp=document.createElement('div');tmp.innerHTML=estimate(goalBox,ranges[index]);return tmp.firstChild}
  if(g.kind==='category'){
   const rows=document.createElement('div')
@@ -1342,7 +1350,7 @@ function neighbor(g,index){
   else if(g.kind==='cat')cat=index
   else period=index
   render(holder)
-  return holder.querySelector(g.kind==='page'?'.screen':g.kind==='cat'?'.denoms':'.columns')
+  return holder.querySelector(g.kind==='page'?'.screen':['cat','boxUnit'].includes(g.kind)?'.denoms':'.columns')
  }finally{[tab,cat,period,page,loanTab]=old}
 }
 function move(g,x){
@@ -1381,7 +1389,7 @@ function finish(g,commit){
  if(!g.view.isConnected)return
  if(go)act(g.kind+':'+g.next)
  if(reduced.matches)return
- const view=go?$(g.kind==='range'?'.estimate':g.kind==='page'?'.screen':g.kind==='cat'?'.denoms':g.kind==='category'?'#rows':'.columns'):g.view
+ const view=go?$(g.kind==='range'?'.estimate':g.kind==='page'?'.screen':['cat','boxUnit'].includes(g.kind)?'.denoms':g.kind==='category'?'#rows':'.columns'):g.view
  const indicator=go?$(g.kind==='page'?'nav .on':g.kind==='loantab'?'main .tabs .on':g.kind==='tab'?'.cashSub .on':['category','range'].includes(g.kind)?'dialog .tabs .on':'.columns .tabs .on'):g.indicator
  if(!view||!indicator)return
  indicator.classList.remove('slide-choice')
@@ -1404,6 +1412,7 @@ document.addEventListener('pointerdown',e=>{
  pressed=false
  const b=e.target.closest('[data-act]')
  point={id:e.pointerId,x:e.clientX,y:e.clientY,b,start:e.timeStamp,route:gesture(e.target),grip:dlg.open&&e.target.closest('dialog header,dialog')&&!b&&e.clientY>=dlg.getBoundingClientRect().top&&e.clientY<=dlg.getBoundingClientRect().top+65}
+ if(b&&!sub&&!dlg.open&&b.closest('.minor,.actions,.ops')&&$('nav .add'))timer=setTimeout(()=>{pressed=true;quick()},520)
  if(b?.dataset.act==='exit')timer=setTimeout(()=>{pressed=true;act('exit')},600)
  if(!b&&!page&&!sub&&!dlg.open)timer=setTimeout(()=>{pressed=true;openPage('layout')},600)
  if(b?.dataset.act.startsWith('plus:'))timer=setTimeout(()=>{pressed=true;act(b.dataset.act);repeat=setInterval(()=>act(b.dataset.act),160)},460)
@@ -1469,135 +1478,6 @@ document.addEventListener('click',e=>{if(pressed&&e.detail){pressed=false;return
  }
  act(b.dataset.act)
 }})
-// Scan separated, flat objects on a dark, uniform mat. No remote processing.
-// HKMA notes and coins leaflets, see integration/coverage.md.
-function classifyHKD(pixels,w,h){
- const seen=new Uint8Array(w*h),queue=new Int32Array(w*h),items=[]
- const level=i=>Math.max(pixels[i*4],pixels[i*4+1],pixels[i*4+2])
- const edges=[]
- for(let x=0;x<w;x+=8)edges.push(level(x),level((h-1)*w+x))
- for(let y=0;y<h;y+=8)edges.push(level(y*w),level(y*w+w-1))
- edges.sort((a,b)=>a-b)
- const cutoff=Math.min(116,Math.max(48,edges[edges.length>>1]+27))
- const bright=i=>level(i)>cutoff
- for(let i=0;i<w*h;i++){
-  if(seen[i]||!bright(i))continue
-  let n=1,x0=w,y0=h,x1=0,y1=0,sx=0,sy=0,xx=0,yy=0,xy=0,red=0,blue=0,chroma=0,lum=0,gold=0
-  queue[0]=i;seen[i]=1
-  for(let k=0;k<n;k++){
-   const j=queue[k],x=j%w,y=Math.floor(j/w)
-   x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)
-   sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y
-   const r=pixels[j*4],g=pixels[j*4+1],b=pixels[j*4+2],hi=Math.max(r,g,b)
-   if(hi-Math.min(r,g,b)>15){
-    red+=r-g;blue+=b-g;chroma++;lum+=hi
-   }
-   gold+=r-b
-   for(const t of [j-1,j+1,j-w,j+w]){
-    if(t<0||t>=w*h||seen[t]||Math.abs(t%w-x)>1||!bright(t))continue
-    queue[n++]=t;seen[t]=1
-   }
-  }
-  const a=x1-x0+1,c=y1-y0+1,density=n/(a*c)
-  if(Math.min(a,c)<Math.max(14,Math.min(w,h)*.029)||density<.33||x0===0||y0===0||x1===w-1||y1===h-1)continue
-  // Principal axes estimate aspect ratio even if a flat note is rotated.
-  const vx=xx/n-(sx/n)**2,vy=yy/n-(sy/n)**2,cov=xy/n-sx*sy/(n*n)
-  const gap=Math.hypot(vx-vy,2*cov)
-  const ratio=Math.sqrt((vx+vy+gap)/Math.max(.001,vx+vy-gap))
-  const fill=n/(12*Math.sqrt(Math.max(.001,vx*vy-cov*cov)))
-  const coin=ratio<1.18&&density>.55&&density<.89
-  let index=-1
-  if(ratio>1.50&&ratio<2.72&&fill>.66&&chroma>n*.13){
-   // Chroma of printed regions; do not classify very neutral objects.
-   const r=red/chroma,b=blue/chroma,brightness=lum/chroma
-   if(brightness>=80){
-    if(b>10&&r>2)index=5
-    else if(r>=35&&b<-25)index=0
-    else if(r>6&&r<35&&b<-6&&(b<-20||r<=30))index=1
-    else if(r>30&&b>=-24)index=2
-    else if(r<0&&b<-18)index=3
-    else if(r<-3&&b>=-18)index=4
-   }
-  }
-  items.push({index,x:x0,y:y0,w:a,h:c,coin,gold:gold/n>25})
-  if(items.length>=80)break
- }
- return items
-}
-let candidates=[],stream=null,photo=null,cameraGeneration=0
-function cameraOff(){cameraGeneration++;stream?.getTracks().forEach(t=>t.stop());stream=null}
-async function scanStart(){
- cameraOff()
- const generation=cameraGeneration
- layer='camera'
- sheet('相機點算','<p class="info">使用深色素面，平放及分開每張紙幣與硬幣。保持鏡頭平行。硬幣請先放一枚已知面額作比例參考。影像只在裝置處理。</p><video playsinline muted autoplay></video><input hidden style="display:none" type="file" id="cashPhoto" accept="image/jpeg,image/png,image/webp">'+btn('selectPhoto','從相簿選擇相片','link')+errorSlot,btn('edit','返回','secondary')+btn('snap','拍攝','primary'))
- try{
- const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
- if(generation!==cameraGeneration||layer!=='camera'||!dlg.open){s.getTracks().forEach(t=>t.stop());return}
- stream=s;dlg.querySelector('video').srcObject=s
- }catch{if(layer==='camera'&&generation===cameraGeneration){$('dialog video').hidden=true;$('[data-act=snap]').disabled=true;failForm('未能使用相機，請選擇相片或返回手動點算。')}}
-}
-function snapPhoto(){
- const v=dlg.querySelector('video')
- if(!v.videoWidth)return failForm('相機未就緒')
- readPhoto(v,v.videoWidth,v.videoHeight)
-}
-document.addEventListener('change',async e=>{
- if(e.target.id!=='cashPhoto'||!e.target.files.length)return
- const file=e.target.files[0],generation=cameraGeneration
- e.target.value=''
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20000000)return failForm('請選擇 20 MB 以下的 JPEG、PNG 或 WebP 相片。')
- let img
- try{
-  img=await createImageBitmap(file)
-  if(layer!=='camera'||generation!==cameraGeneration)return
-  readPhoto(img,img.width,img.height)
- }catch{if(layer==='camera')failForm('讀取相片失敗，請重新選擇。')}
- finally{img?.close()}
-})
-function readPhoto(v,width,height){
- photo=document.createElement('canvas')
- const scale=Math.min(1,1080/Math.max(width,height))
- const w=photo.width=Math.max(1,Math.round(width*scale)),h=photo.height=Math.max(1,Math.round(height*scale))
- const ctx=photo.getContext('2d')
- ctx.drawImage(v,0,0,w,h)
- cameraOff()
- candidates=classifyHKD(ctx.getImageData(0,0,w,h).data,w,h)
- ctx.font='bold 22px sans-serif';ctx.fillStyle='#ffe082';ctx.strokeStyle='#073a31';ctx.lineWidth=3
- candidates.forEach(({x,y,w,h},i)=>{ctx.strokeRect(x,y,w,h);ctx.strokeText(i+1,x+3,y+21);ctx.fillText(i+1,x+3,y+21)})
- scanReview()
-}
-function scanReview(){
- layer='scan'
- const counts=zero()
- for(const item of candidates)if(item.index>=0)counts[item.index]++
- const pending=candidates.filter(x=>x.index===-1).length
- const summary='<div class="scanSummary"><b>'+counts.reduce((a,b)=>a+b,0)+' 件已選 · '+pending+' 件待選</b><small>'+esc(description(counts))+'</small></div>'
- sheet('逐項覆核','<div id="photo"></div>'+summary+'<small>光線及角度會影響結果。請修正錯誤、排除雜物並手動補回漏項。確認首枚硬幣後會推算其他硬幣。</small>'+candidates.map((x,i)=>line('物件 '+(i+1)+'<small>'+(x.index===-2?'已排除':x.manual?'手動核對':x.index>=0?'建議 · 請核對':'未判定')+'</small>',x.index>=0?labelOf(x.index):x.index===-2?'略過':'待選擇','identify:'+i)).join('')+btn('manualAdd','＋ 補回漏項','link')+line('已選金額',money(candidates.reduce((sum,x)=>sum+(hkd[x.index]||0),0)))+errorSlot,btn('scan','重拍','secondary')+btn('acceptScan','加入點算','primary'))
- $('#photo').append(photo)
- if(!candidates.length)failForm('未辨識到分開嘅物件。可以補回漏項或重新拍攝。')
- else if(candidates.length>=80)failForm('最多自動列出 80 件物件，請核對漏項。')
-}
-function calibrate(i,index){
- const ref=candidates[i]
- ref.index=index;ref.manual=true
- if(ref.coin&&index>=6){
- const factor=(ref.w+ref.h)/diam[index-6]
- for(const x of candidates){
- if(!x.coin||x.manual)continue
- const d=(x.w+x.h)/factor
- const ranks=diam.map((v,j)=>({i:j+6,err:Math.abs(v-d)+(x.gold!==(j>=4)&&j!==0?2:0)})).sort((a,b)=>a.err-b.err)
- x.index=ranks[0].err<1.2?ranks[0].i:-1
- }
- }
- scanReview()
-}
-
-document.addEventListener('visibilitychange',()=>{
- if(!document.hidden)return
- cameraOff()
- if(layer==='camera'&&dlg.open)sheet('相機已暫停','返回後請重新開啟鏡頭。',btn('edit','返回','secondary')+btn('scan','重新開啟','primary'))
-})
 let initialized=false
 connect((state,other)=>{
  const reading=dlg.open&&layer==='allnotes'
@@ -1633,6 +1513,7 @@ connect((state,other)=>{
   if(!db.boxes[analysisBox])analysisBox=-1
   if(!db.boxes[ledgerBox])ledgerBox=-1
  }
+ if(sub==='boxView'&&!db.boxes[box31]){sub='';trail=[];page=1}
  if(sub==='person'&&!L().people[person]){sub='';trail=[];page=2}
  if(other?.prefs&&sub==='display')manageWake()
  render()

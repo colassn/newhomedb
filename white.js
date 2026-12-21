@@ -16,13 +16,13 @@ function whiteHome(){
  const b=db.boxes[handBox]?handBox:db.last
  const id=L().people[handPerson]?handPerson:0
  const recent=[...new Set([...L().events.map(x=>x.person),...L().people.map((_,i)=>i)])].slice(0,3)
- const pick=btn('handPick',I(loan?'users-round':'wallet')+(loan?personName(id):name(b))+' ﹀','who')
- const v=loan?remaining(id):sum(db.boxes[b].q)
+ const pick=btn('handPick',(loan?I('users-round'):boxIcon(b))+(loan?personName(id):name(b))+' ﹀','who')
+ const v=loan?remaining(id):total()
  const quick=loan?recent.map(i=>btn('handWho:'+i,personName(i),i===id?'chosen':'')).join(''):[2,3,4].map(i=>'<button aria-label="收入 '+labelOf(i)+'一張" data-act="bill:'+i+'">'+noteArt(i)+'</button>').join('')
- const actPair=loan?btn('lend:'+id,I('arrow-up-right')+'借出','outgo')+btn('receive:'+id,I('arrow-down-left')+'收款','incoming'):btn('op:0',I('arrow-down-left')+'收入','incoming')+btn('op:1',I('arrow-up-right')+'支出','outgo')
- const more=loan?btn('plans',I('music-2')+'訂閱')+btn('split',I('users-round')+'代付'):btn('op:2',I('list-checks')+'盤點')+btn('op:3',I('banknote')+'轉移')
+ const tools=loan?[[ 'lend:'+id,'arrow-up-right','借出','out'],['receive:'+id,'arrow-down-left','收款','in'],['plans','repeat','訂閱','audit'],['split','users-round','代付','move']]:[['op:0','arrow-down-left','收入','in'],['op:1','arrow-up-right','支出','out'],['op:2','list-checks','盤點','audit'],['op:3','swap','轉移','move']]
+ const actionBar='<div class="ops homeOps31">'+tools.map(([key,glyph,title,tone])=>'<button data-act="'+key+'" style="--tone:var(--'+tone+')"><i>'+mark31(glyph)+'</i>'+title+'</button>').join('')+'</div>'
  const toggles=buttons(['現金','借還'],+loan,'hand')
- return '<div class="columns white"><section>'+pick+'<div class="balance">'+money(v).replace('HK$','<span>HK$</span>')+'</div><small>'+(loan?'尚欠 · '+debts(id).filter(debt).length+' 筆未清':'全部現金　'+money(total()))+'</small>'+(db.draft&&!loan?btn('resume','繼續點算草稿','link'):'')+(loan&&L().draft?btn('resumeLoan','繼續借還草稿','link'):'')+'</section><section><h2>'+(loan?'最近往來':'快速點算')+btn(loan?'page:2':'inventory',loan?'全部人物 ›':'庫存 ›','link')+'</h2><div class="bills">'+quick+'</div><small>'+(loan?'揀選人物後再借出或收款':'點紙幣開始收入，可繼續加減數量')+'</small><div class="actions">'+actPair+'</div><div class="minor">'+more+'</div>'+toggles+'<div class="flex">'+btn('open:library','全部功能 ›','link')+btn('open:display','展示模式 ›','link')+'</div></section><section><h2>今日待辦</h2>'+todo()+'<h2>尚未收回</h2>'+unpaid()+reminders()+'</section><section>'+btn('open:weather','<span class="weather">'+weatherText+'</span>','link')+'<h2>我的捷徑'+btn('open:layout','編輯','link')+'</h2>'+tiles(pref().quick)+'<h2>常用功能</h2>'+tiles(pref().order)+(pref().recent?.length?'<h2>最近使用</h2>'+tiles(pref().recent):'')+'<h2>最近現金操作</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')+'</section></div>'
+ return '<div class="columns white"><section>'+'<div class="homeHead31">'+(loan?pick:'<b>全部現金</b>')+btn('open:display',I('monitor')+'展示模式','display31')+'</div>'+'<div class="balance">'+money(v).replace('HK$','<span>HK$</span>')+'</div><small>'+(loan?'尚欠 · '+debts(id).filter(debt).length+' 筆未清':'全部保管箱合計')+'</small>'+finance31()+(db.draft&&!loan?btn('resume','繼續點算草稿','link'):'')+(loan&&L().draft?btn('resumeLoan','繼續借還草稿','link'):'')+'</section><section><div class="homeTools31">'+toggles+btn('open:library','全部功能 '+I('chevron-right'),'link')+'</div>'+actionBar+'<h2 class="quick31">'+(loan?'最近往來':'快速點算')+btn('handPick',loan?'選擇人物':name(b)+I('chevron-right'),'link')+'</h2><div class="bills">'+quick+'</div><div class="quickFoot31"><small>'+(loan?'揀選人物後再借出或收款':'點紙幣開始收入')+'</small>'+btn(loan?'page:2':'inventory',loan?'全部人物 ›':'庫存 ›','link')+'</div></section><section><h2>我的保管箱</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div><h2>今日待辦</h2>'+todo()+'<h2>尚未收回</h2>'+unpaid()+reminders()+'</section><section>'+btn('open:weather','<span class="weather">'+weatherText+'</span>','link')+'<h2>我的捷徑'+btn('open:layout','編輯','link')+'</h2>'+tiles(pref().quick)+'<h2>常用功能</h2>'+tiles(pref().order)+(pref().recent?.length?'<h2>最近使用</h2>'+tiles(pref().recent):'')+'<h2>最近現金操作</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')+'</section></div>'
 }
 const pathsWhite={search:'M17 17l5 5M18 10a8 8 0 1 0-16 0 8 8 0 1 0 16 0',back:'M16 4l-8 8 8 8'}
 function whiteHeader(){
@@ -145,15 +145,41 @@ addEventListener('popstate',()=>{
  else if(page&&!guestMode())go(0)
  syncHistory()
 })
-let edgePoint
+let drag31
 document.addEventListener('pointerdown',e=>{
- if(e.isPrimary&&e.clientX<=23&&sub&&!dlg.open&&!$('#fan'))edgePoint=[e.clientX,e.clientY]
+ if(!e.isPrimary||e.button||!db||busy||dlg.open||$('#fan')||maskedDisplay())return
+ const row=e.target.closest('.memoRow')
+ const mode=sub&&sub!=='display'&&e.clientX<=23?'back':row?'memo':!scrollY&&e.target.closest('.screen>header h1')?'pull':''
+ if(mode)drag31={mode,x:e.clientX,y:e.clientY,el:row||$('.screen'),id:e.pointerId,t:e.timeStamp}
 })
-document.addEventListener('pointerup',e=>{
- if(edgePoint&&sub&&e.clientX-edgePoint[0]>80&&Math.abs(e.clientY-edgePoint[1])<40)backPage()
- edgePoint=null
+document.addEventListener('pointermove',e=>{
+ const g=drag31
+ if(!g||g.id!==e.pointerId)return
+ const dx=e.clientX-g.x,dy=e.clientY-g.y,pull=g.mode==='pull'
+ const n=pull?dy:dx
+ if(!g.moved){
+  if(Math.max(Math.abs(dx),Math.abs(dy))<9)return
+  if(Math.abs(n)<Math.abs(pull?dx:dy)*1.15||g.mode!=='memo'&&n<0){drag31=null;return}
+  pressed=true;stop();g.moved=true
+ }
+ g.offset=g.mode==='memo'?Math.sign(dx)*Math.min(86,Math.abs(dx)*.8):Math.max(0,pull?Math.min(72,n*.5):n*.87)
+ if(!reduced.matches&&!pref().still)g.el.style.translate=pull?'0 '+g.offset+'px':g.offset+'px'
 })
-document.addEventListener('pointercancel',()=>edgePoint=null)
+function release31(e){
+ const g=drag31
+ drag31=null
+ if(!g?.moved)return
+ const from=g.el.style.translate
+ g.el.style.translate=''
+ if(from)g.el.animate([{translate:from},{translate:'0px'}],{duration:180,easing:'ease-out'})
+ if(e.type!=='pointerup'||!g.el.isConnected||dlg.open||busy)return
+ if(g.mode==='back'&&sub&&(g.offset>70||g.offset>35&&e.timeStamp-g.t<170))return backPage()
+ if(g.mode==='memo'&&Math.abs(g.offset)>55)return act(g.el.querySelector(g.offset>0?'.memoMark':'.memoText').dataset.act)
+ if(g.mode==='pull'&&g.offset>48)refresh31()
+}
+for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,release31,true)
+window.addEventListener('blur',release31)
+
 
 // Keep the title anchored when scrolling and keep bottom actions above the IME.
 let resizeToken,previousInset,previousTop

@@ -89,8 +89,8 @@ document.addEventListener('session-locked',()=>{
  document.querySelector('#pushReminder')?.remove()
  stopDevices?.();stopDevices=null;pairedList=[];targetDevice=null;inviteUID=''
  db=null;modules.loans={people:[],events:[],plans:[]};modules.memos={items:[]};modules.prefs={order:[],quick:[],theme:'light'}
- forgetRestore();d=proposal=form=comparison=recentForm=reviseProposal=photo=null;stack=[];chosen=[];candidates=[];memoFilter=''
- hidden=true;layer='';page=0;sub='';trail=[];clearTimeout(draftTimer);cameraOff()
+ forgetRestore();d=proposal=form=comparison=recentForm=reviseProposal=null;stack=[];chosen=[];memoFilter=''
+ hidden=true;layer='';page=0;sub='';trail=[];clearTimeout(draftTimer)
  manageWake();dlg.close();dlg.replaceChildren();main.replaceChildren()
 })
 document.addEventListener('pending-sync',updateStatus)
@@ -104,16 +104,17 @@ function memoHomeHeader(){
 function memoList(){
  const all=modules.memos.items
  const needle=memoFilter.trim().toLocaleLowerCase()
- const groups=pref().completed===false?['待辦']:['待辦','已完成']
- return groups.map((text,j)=>{
-  const rows=all.map((x,i)=>({x,i})).filter(({x})=>!!x.done===!!j&&x.text.toLocaleLowerCase().includes(needle))
+ const groups=['置頂','待辦','一般備忘',...(pref().completed===false?[]:['已完成'])]
+ return groups.map((text,index)=>{const j=index===3
+  const rows=all.map((x,i)=>({x,i})).filter(({x})=>(x.done?3:x.pinned?0:x.general?2:1)===index&&x.text.toLocaleLowerCase().includes(needle))
+  if(!rows.length&&(index===0||index===2))return ''
   return '<section class="memoGroup"><h2>'+text+'<small>'+rows.length+' 項</small></h2>'+(
-  rows.map(({x,i})=>'<div class="memoRow"><button aria-label="'+(j?'還原':'完成')+'第 '+(i+1)+' 則備忘" class="memoMark'+(j?' complete':'')+'" data-act="done:'+i+'"><span>'+(j?'✓':'')+'</span></button><button class="memoText" data-act="note:'+i+'"><span>'+esc(x.text)+'</span><small>'+(j?'完成於 '+time(x.done):time(x.at))+'</small></button></div>').join('')||'<small class="memoEmpty">'+(needle?'沒有相符備忘':j?'暫時沒有已完成項目':'今日沒有待辦')+'</small>')+'</section>'
+  rows.map(({x,i})=>'<div class="memoRow"><button aria-label="'+(j?'還原':'完成')+'第 '+(i+1)+' 則備忘" class="memoMark'+(j?' complete':'')+'" data-act="done:'+i+'"><span>'+(j?'✓':'')+'</span></button><button class="memoText" data-act="note:'+i+'"><span>'+esc(x.text)+'</span><small>'+(j?'完成於 '+time(x.done):time(x.at))+'</small></button>'+(j?'':'<button class="memoPin" data-act="pin:'+i+'" aria-label="置頂備忘" aria-pressed="'+!!x.pinned+'">'+mark31('pin')+'</button>')+'</div>').join('')||'<small class="memoEmpty">'+(needle?'沒有相符備忘':j?'暫時沒有已完成項目':'今日沒有待辦')+'</small>')+'</section>'
  }).join('')
 }
 function memoDraftAction(){return modules.memos.draft?btn('resumeNote','繼續備忘草稿','line'):''}
 function memoView(){
- return '<div id="memoNotice">'+memoNotice()+'</div><div class="memoTools">'+btn('note',I('plus')+'快速備忘','primary')+btn('allnotes','全部備忘','secondary')+'</div><input type="search" id="memoFind" aria-label="搜尋備忘" placeholder="搜尋備忘" value="'+esc(memoFilter)+'"><div id="memoDraft">'+memoDraftAction()+'</div><div id="memoList">'+memoList()+'</div>'+btn('open:sync',guestMode()?'管理配對裝置':'備忘同步與裝置','link')
+ return '<div id="memoNotice">'+memoNotice()+'</div><div class="memoTools">'+btn('note',I('notebook-pen')+'新增備忘','primary')+btn('allnotes','全部備忘','secondary')+'</div><input type="search" id="memoFind" aria-label="搜尋備忘" placeholder="搜尋備忘" value="'+esc(memoFilter)+'"><div id="memoDraft">'+memoDraftAction()+'</div><div id="memoList">'+memoList()+'</div>'+btn('open:sync',guestMode()?'管理配對裝置':'備忘同步與裝置','link')
 }
 document.addEventListener('input',e=>{
  if(e.target.id==='memoFind'){memoFilter=e.target.value;$('#memoList').innerHTML=memoList()}

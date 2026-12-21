@@ -29,7 +29,7 @@ function peopleRows(){
  return rows.map(i=>{
   const open=debts(i).filter(debt).length
   const recent=L().events.find(e=>e.person===i)
-  return line(personName(i)+'<small>'+(open?open+' 筆未清':'沒有欠款')+(recent?' · '+date(recent.at):'')+'</small>',money(remaining(i)),'person:'+i)
+  return line('<i class="initial31" aria-hidden="true">'+esc(Array.from(L().people[i].name)[0]||'')+'</i>'+personName(i)+'<small>'+(open?open+' 筆未清':'沒有欠款')+(recent?' · '+date(recent.at):'')+'</small>',money(remaining(i)),'person:'+i)
  }).join('')||'<p class="info">'+(L().people.length?'找不到相符人物，試試其他姓名或篩選。':'新增借出、夾錢或訂閱後，朋友會顯示在這裡。')+'</p>'
 }
 function peopleView(){
