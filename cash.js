@@ -27,16 +27,16 @@ function goal(i){
 function at(t,i=-1){
  return db.boxes.reduce((s,b,j)=>{
  if(i!==-1&&j!==i)return s
- const ev=db.log.find(e=>e.at<=t&&(e.src===j||e.dst===j))
- const first=db.log.slice().reverse().find(e=>e.src===j||e.dst===j)
+ const ev=db.log.find(e=>e.at<=t&&(e.src===j||e.op===3&&e.dst===j))
+ const first=db.log.slice().reverse().find(e=>e.src===j||e.op===3&&e.dst===j)
  const q=ev?(ev.src===j?ev.after:ev.destAfter):first?(first.src===j?first.before:first.destBefore):b.q
  return s+(t<(b.created||db.created)?0:sum(q))
  },0)
 }
-function cashHistory(limit){
- const prior=period;period=ledgerPeriod-1
- const cutoff=ledgerPeriod?boundary():-Infinity;period=prior
- return db.log.map((e,i)=>({e,i})).filter(({e})=>limit!==undefined||((ledgerBox===-1||e.src===ledgerBox||e.dst===ledgerBox)&&(ledgerOp===-1||ledgerOp===e.op)&&e.at>cutoff)).slice(0,limit).map(({e,i})=>line('<span style="color:'+tones[e.op]+'">'+cashOps[e.op]+'</span>　'+name(e.src)+(e.op===3?' → '+name(e.dst):'')+'<small>'+time(e.at)+'</small>','<span style="color:'+tones[e.op]+'">'+(e.op===0?'+ ':e.op===3?'↔ ':'')+money(e.op===3?-sum(e.delta):sum(e.delta))+'</span>','detail:'+i)).join('')
+function cashHistory(limit,box=ledgerBox,op=ledgerOp,range=ledgerPeriod){
+ const prior=period;period=range-1
+ const cutoff=range?boundary():-Infinity;period=prior
+ return db.log.map((e,i)=>({e,i})).filter(({e})=>limit!==undefined||((box===-1||e.src===box||e.op===3&&e.dst===box)&&(op===-1||op===e.op)&&e.at>cutoff)).slice(0,limit).map(({e,i})=>line('<span style="color:'+tones[e.op]+'">'+cashOps[e.op]+'</span>　'+name(e.src)+(e.op===3?' → '+name(e.dst):'')+'<small>'+time(e.at)+'</small>','<span style="color:'+tones[e.op]+'">'+(e.op===0?'+ ':e.op===3?'↔ ':'')+money(e.op===3?-sum(e.delta):sum(e.delta))+'</span>','detail:'+i)).join('')
 }
 function boundary(){
  const t=new Date(now()+28800000)
@@ -50,7 +50,7 @@ let analysisBox=-1
 let page=0,sub='',person=-1,loanTab=0
 const labels=['首頁','現金','借還','備忘'],glyphs=['house','wallet','hand-coins','notebook-pen']
 const pages=['PersonalOS','現金管理','借還款','備忘錄']
-const secondary={boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
+const secondary={boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
 const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,7,8],theme:'light'}}
 const pref=()=>modules.prefs
 const darkMode=matchMedia('(prefers-color-scheme:dark)')
@@ -60,6 +60,7 @@ function dock(){
  return '<nav aria-label="主導覽">'+at(0)+at(1)+'<button class="add" aria-label="快捷操作" data-act="quick">'+I('plus')+'</button>'+at(2)+at(3)+'</nav>'
 }
 function render(root=main){
+ if(root===main&&(page!==3||sub))clearUndo312()
  if(!db)return
  if(root===main){
  document.documentElement.classList.toggle('dark',isDark())
@@ -407,9 +408,10 @@ function settingsPage(){
  if(sub==='appearance')return '<h2>主題</h2>'+buttons(['跟隨系統','淺色','深色'],['system','light','dark'].indexOf(pref().theme),'theme')+toggle('still','減少動態效果',pref().still)+'<h2>文字大小</h2>'+buttons(['標準','大','特大'],pref().typeScale||0,'typeScale')+'<h2>主題顏色</h2>'+['松綠','海藍','葡萄紫'].map((x,i)=>line(x,pref().accent===['#096754','#1d60cd','#7844bf'][i]?'✓':'','accent:'+i)).join('')
  if(sub==='security')return privateSettings()
  if(sub==='cashset')return '<h2>大額提示門檻（HK$）</h2><input aria-label="大額提示門檻（港幣）" id="limit" inputmode="decimal" value="'+(db.limit||50000)/100+'"><small id="err"></small>'+btn('limit','儲存','line')+btn('goal:-1','總儲蓄目標','line')
- return '<h2>帳戶</h2><section class="panel">'+line('登入與安全',net?'擁有人':'本機','open:security')+line('備忘同步',syncLabel(),'open:sync')+'</section><h2>個人化</h2><section class="panel">'+line('外觀與動態','','open:appearance')+toggle('dark','深色模式',isDark())+toggle('system','跟隨系統',pref().theme==='system')+line('首頁與捷徑','','open:layout')+'</section><h2>功能</h2><section class="panel">'+line('現金管理','','open:cashset')+line('展示、借還與備忘','','open:preferences')+line('備份及還原','','open:backup')+'</section>'
+ return settings31()
 }
 function extra(){
+ if(sub==='boxLog')return boxLog312()
  if(sub==='boxView')return vaultPage()
  if(sub==='layout')return layout()
  if(sub==='library')return tiles(shortcuts.map((_,i)=>i))
@@ -796,9 +798,10 @@ async function moduleAction(a,arg,i){
  const idx=modules.memos.items.findIndex(x=>draft.itemId?x.id===draft.itemId:x.at===draft.id)
  moduleAction('note','',idx);$('#memo').value=draft.text;if(draft.general!=null)setKind31(draft.general);return}
  case 'note':if(modules.memos.draft&&layer!=='resumeMemo'){layer='recover';return sheet('未完成嘅備忘','選擇要保留嘅內容。',btn('restartNote:'+(arg??''),'放棄並重開','secondary')+btn('resumeNote','繼續草稿','primary'))}
- noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記低啲咩？">'+esc(modules.memos.items[i]?.text||'')+'</textarea><button id="kind31" class="link" data-act="kind31" aria-pressed="'+!!modules.memos.items[i]?.general+'">'+(modules.memos.items[i]?.general?'一般備忘':'待辦')+' ⇄</button><small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
- case 'kind31':{const b=$('#kind31');const general=b.getAttribute('aria-pressed')!=='true';setKind31(general);saveForm();return}
+ noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記低啲咩？">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+kindPicker312(!!modules.memos.items[i]?.general)+'<small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
+ case 'kind31':{if(($('#kind31').getAttribute('aria-pressed')==='true')!==(i===1)){setKind31(i===1);saveForm()}return}
  case 'storeNote':case 'pin':case 'done':{
+ const originalDone=a==='done'?modules.memos.items[i].done:0
  const m=structuredClone(modules.memos)
  if(a==='pin')m.items[i].pinned=!m.items[i].pinned
  else if(a==='done')m.items[i].done=m.items[i].done?0:now()
@@ -810,7 +813,7 @@ async function moduleAction(a,arg,i){
  m.items[Math.max(0,i)].general=$('#kind31').getAttribute('aria-pressed')==='true'
  }
  const ok=await submitChange(()=>put('memos',m))
- if(ok){modules.memos=m;close()}return}
+ if(ok){modules.memos=m;close();if(a==='done')offerUndo312(m.items[i],originalDone)}return}
  default:return displayAction(a,arg,i)
  }
 }
@@ -829,7 +832,7 @@ function tick(){
    render()
   }
   const clock=$('.clock')
-  if(clock)clock.textContent=time(current).slice(11)+':'+String(new Date(current).getSeconds()).padStart(2,'0')
+  if(clock)clock.innerHTML=time(current).slice(11)+'<span>:'+String(new Date(current).getSeconds()).padStart(2,'0')+'</span>'
  }
  const sw=$('#watch');if(sw&&running)sw.textContent=watch()
 }
@@ -847,13 +850,14 @@ function reminders(){
 }
 function displayPage(){
  if(sub==='weather')return '<div class="hero weather">'+weatherText+'</div><section id="weatherDetail">'+weatherDetail+'</section>'+(net?.lab?'':btn('refresh','更新觀測資料','primary'))
- const clock='<div class="clock">'+time(now()).slice(11)+':'+String(new Date().getSeconds()).padStart(2,'0')+'</div><small>'+date(now())+' 香港</small>'
+ const instant=now()
+ const clock='<div class="clock">'+time(instant).slice(11)+'<span>:'+String(new Date(instant).getSeconds()).padStart(2,'0')+'</span>'+'</div><small>'+date(instant)+' 香港</small>'
  return controlDisplay(clock)
 }
 function controlDisplay(clock){
  const tool=(key,title,icon)=>btn(key,I(icon)+'<span>'+title+'</span>','hubTool')
  const utilities='<div class="hubTools">'+tool('mask',hidden?'顯示資料':'私隱遮罩','monitor')+tool('full','全螢幕','layout-grid')+(hidden?'':tool('quick','快捷操作','plus'))+'</div><small id="wakeMsg" role="status">'+wakeLabel()+'</small>'
- const timeBlock='<section class="hubTime">'+(hidden?clock:btn('watchToggle',clock+'<small>'+(showWatch31?'收起秒錶':'秒錶 ⌄')+'</small>','hubClock')+ (showWatch31?'<h2>秒錶</h2><strong class="big" id="watch">'+watch()+'</strong><div class="flex">'+btn('reset','重設','secondary')+btn('watch',running?'暫停':'開始','primary')+btn('lap','分段','secondary')+'</div>'+laps.map((x,i)=>line('第 '+(i+1)+' 段',x)).join(''):''))+btn(hidden?'refresh':'open:weather','<span class="weather">'+weatherText+'</span>','hubWeather')+utilities+'</section>'
+ const timeBlock='<section class="hubTime"><div class="sky32">'+skyline32()+(hidden?clock:btn('watchToggle',clock+'<small>'+(showWatch31?'收起秒錶':running?'● 秒錶計時中 · 展開':'秒錶 ⌄')+'</small>','hubClock')+ (showWatch31?'<h2>秒錶</h2><strong class="big" id="watch">'+watch()+'</strong><div class="flex">'+btn('reset','重設','secondary')+btn('watch',running?'暫停':'開始','primary')+btn('lap','分段','secondary')+'</div>'+laps.map((x,i)=>line('第 '+(i+1)+' 段',x)).join(''):''))+btn(hidden?'refresh':'open:weather','<span class="weather">'+weatherText+'</span>','hubWeather')+'</div>'+utilities+'</section>'
  if(hidden)return '<div class="standby hub masked">'+timeBlock+'<section class="hubMask"><h2>已隱藏私人資料</h2><p role="status" id="maskMsg">'+(localStorage.getItem(credentialKey)?'顯示內容或退出展示前需驗證裝置。':'')+'</p></section></div>'
  const people=listPeople().sort((a,b)=>b[2]-a[2])
  const due=people.reduce((s,r)=>s+r[2],0)
@@ -882,7 +886,7 @@ function controlDisplay(clock){
  const subs='<section class="hubFees"><h2>訂閱待收'+btn('plans','管理訂閱 ›','link')+'</h2>'+(pref().remind===false?'<small>已關閉訂閱提醒</small>':fees.length?'<small>'+new Set(fees.map(r=>r.p.person)).size+' 人 · 累計 '+money(fees.reduce((n,r)=>n+r.due,0))+'</small>'+fees.map(({p,i,due})=>line(personName(p.person)+'<small>'+esc(p.title)+' · '+(p.until&&p.until<monthKey()?'已結束':'提醒 '+reminderDate(p))+'</small>',money(due),'subscription:'+i)).join(''):'<small>目前沒有待收月費</small>')+'</section>'
  const notes31=modules.memos.items.map((m,i)=>({m,i})).filter(({m})=>m.general&&!m.done).sort((a,b)=>Number(!!b.m.pinned)-Number(!!a.m.pinned))
  const memos='<section class="hubTasks"><h2>今日待辦 · '+tasks.length+btn('note','＋ 備忘','link')+'</h2>'+todo()+(notes31.length?'<h2>一般備忘</h2>'+notes31.map(({m,i})=>line(esc(m.text),m.pinned?'置頂':'備忘','note:'+i)).join(''):'')+btn('allnotes','全部備忘 ›','link')+'</section>'
- return '<div class="standby hub">'+timeBlock.replace('</section>',brief+'</section>')+loans+cash+subs+memos+'<section class="hubLinks"><h2>常用功能'+btn('open:library','全部功能 ›','link')+'</h2>'+tiles([6,9,7,10])+'<small data-status>'+esc(syncLabel())+'</small></section></div>'
+ return '<div class="standby hub">'+timeBlock+loans.replace('<div class="hubTotal">',brief+'<div class="hubTotal">')+cash+subs+memos+'<section class="hubLinks"><h2>常用功能'+btn('open:library','全部功能 ›','link')+'</h2>'+tiles([6,9,7,10])+'<small data-status>'+esc(syncLabel())+'</small></section></div>'
 }
 async function displayAction(a,arg,i){
  switch(a){
@@ -908,13 +912,14 @@ function cashBody(){
  const all=total(),parts=units.map((_,j)=>db.boxes.reduce((s,b)=>s+sum(b.q.map((q,i)=>groupOf(i)===j?q:0)),0))
  const audit=db.log.find(e=>e.op===2)
  const ops='<div class="ops">'+cashOps.map((o,i)=>'<button data-act="op:'+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?mark31('swap'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
- const overview='<div class="hero"><small>全部現金 · HKD</small><strong class="big"><span>HK$</span> '+money(all).slice(4)+'</strong>'+btn('tab:3',(db.created>boundaryWeek()?'上週末資料不足':'較上週末　'+money(all-at(boundaryWeek())))+I('chevron-right'),'link')+'</div>'+ops+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?(date(now())===date(audit.at)?'今日 '+time(audit.at).slice(11):date(audit.at)):'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+cashHistory(3)
+ const overview=cashHeader32(all)+ops+quickCash32()+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?(date(now())===date(audit.at)?'今日 '+time(audit.at).slice(11):date(audit.at)):'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')
  const box=db.boxes[stockBox]
- const stock='<h2>選擇保管箱</h2>'+db.boxes.map((b,i)=>line((i===stockBox?'✓　':'')+name(i),money(sum(b.q)),'box:'+i)).join('')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+quantityShare(stockBox)+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
- return '<div class="cashSub">'+buttons(['總覽','庫存','紀錄','分析'],tab,'tab')+'</div><div class="columns"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+filterControls()+(cashHistory()||'<small>未有相符交易</small>'),tab===3?cashSummary():''][tab]+'</section></div>'
+ const stock='<h2>選擇保管箱</h2>'+choose31(stockBox,'box')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+quantityShare(stockBox)+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
+ return '<div class="cashSub">'+buttons(['總覽','庫存','紀錄','分析'],tab,'tab')+'</div><div class="columns cash32 tab'+tab+'"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+filterControls()+(cashHistory()||'<small>未有相符交易</small>'),tab===3?cashSummary():''][tab]+'</section></div>'
 }
 function boundaryWeek(){const p=period;period=0;const t=boundary();period=p;return t}
 function sheet(title,body,foot='',wide=false){
+ clearUndo312()
  if(!dlg.open)returnControl=document.activeElement?.dataset.act||lastControl
  dlg.setAttribute('aria-labelledby','sheetTitle')
  dlg.style.setProperty('--tone',d&&['edit','review','done','keypad','smart'].includes(layer)?tones[d.op]:'var(--t)')
@@ -950,9 +955,9 @@ function edit(){
  layer='edit'
  const b=db.boxes[d.src],audit=d.op===2
  const split=d.parts&&cashBatch().filter(e=>e.src!==d.src)
- const allocation=split?.length?'<div class="alloc"><small>同批分箱 · 點選可修改</small>'+split.map(e=>line(name(e.src),money(Math.abs(sum(e.delta))),'src:'+e.src)).join('')+'</div>':''
- const picker='<section>'+allocation+(d.adjusts?'<small>核對目前庫存 · 調整 '+time(d.adjusts)+' 紀錄</small>':'')+(d.op<2?selector31():'<small>'+(d.op===3?'來源保管箱':'保管箱')+'</small>'+line(boxIcon(d.src)+name(d.src),money(sum(b.q)),'pick:0'))+(d.op===3?'<h3>轉入保管箱</h3>'+line(boxIcon(d.dst)+name(d.dst),money(sum(db.boxes[d.dst].q)),'pick:1'):'')+(d.op===1?btn('smart',I('coins')+'智能配搭','link'):'')+(audit?'<div class="info">未改動嘅面額沿用帳面數量。</div>':'')+ '<div class="flex"><small>點面額加一 · 點數量用鍵盤</small>'+btn('undo','撤銷','link')+'</div>'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+'</section>'
- sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>','<div><small>'+(audit?'盤點差額':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
+ const allocation=d.op===1&&split?.length?'<div class="alloc"><small>同批分箱 · 點選可修改</small>'+split.map(e=>line(name(e.src),money(Math.abs(sum(e.delta))),'src:'+e.src)).join('')+'</div>':''
+ const picker='<section>'+allocation+(d.adjusts?'<small>核對目前庫存 · 調整 '+time(d.adjusts)+' 紀錄</small>':'')+selector31()+(d.op===1?btn('smart',I('coins')+'智能配搭','link'):'')+(audit?'<div class="info">未改動嘅面額沿用帳面數量。</div>':'')+ '<div class="flex"><small>點面額加一 · 點數量用鍵盤</small>'+btn('undo','撤銷','link')+'</div>'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+'</section>'
+ sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>','<div>'+(d.op===0?'<small id="boxSubtotal"></small>':'')+'<small>'+(audit?'盤點差額':d.op===0?'整批合計':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
  update()
 }
 function update(rows=$('#rows'),category=d.cat){
@@ -976,7 +981,9 @@ function update(rows=$('#rows'),category=d.cat){
  if(!rows.children.length)rows.textContent='呢個分類未有庫存'
  if(preview)return
  $('#amount').textContent=money(amount())
- if(d.op===0)dlg.querySelectorAll('.boxPicker31 button').forEach((el,i)=>{
+ if($('#boxSubtotal'))$('#boxSubtotal').textContent='本箱 '+money(sum(d.q))
+ if(d.op===0)dlg.querySelectorAll('.boxPicker31 button').forEach(el=>{
+  const i=Number(el.dataset.act.split(':')[1])
   const n=sum(i===d.src?d.q:d.parts?.[i]||zero())
   let item=el.querySelector('.success')
   if(n&&!item){item=document.createElement('small');item.className='success';el.append(item)}
@@ -1173,8 +1180,8 @@ function dismiss(){if(busy)return
  }
  close()
 }
-function start(i){begin(i,sub==='boxView'?box31:page===0&&!sub?(handBox??db.last):page===1&&tab===1?stockBox:db.last)}
-let nextOp=0
+function start(i){begin(i,sub==='boxView'?box31:page===1&&!sub&&tab===1?stockBox:(handBox??db.last))}
+let nextOp=0,nextBill=null
 function switchView(selector,change){
  const old=$(selector)
  const pos=old.getBoundingClientRect().left
@@ -1194,9 +1201,16 @@ function act(command){if(busy||!db)return
  const [a,arg]=command.split(':'),i=+arg
  if(dlg.open&&['digit','key','preset','fullDebt','color','periodStep','unpick','friend','newFriend','allocate'].includes(a))resetError()
  if(maskedDisplay()&&!['mask','full','exit','back','refresh'].includes(a))return
- if(guestMode()&&!(a==='open'&&arg==='sync')&& !['pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
+ if(guestMode()&&!(a==='open'&&arg==='sync')&& !['undo312','pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
  switch(a){
  default:return more(a,arg,i)
+ case 'boxLog':return openPage('boxLog')
+ case 'logOp':logFilters312().op=i-1;return render()
+ case 'logRange':logFilters312().range=i;return render()
+ case 'trend32':if(i===trendPeriod32)return;trendPeriod32=i;$('.trend32').outerHTML=trend32();homeSize();$('[data-act="trend32:'+i+'"]')?.focus({preventScroll:true});return
+ case 'select32':if(!db.boxes[i])return;handBox=i;stockBox=i;render();$('[data-act="select32:'+i+'"]')?.focus({preventScroll:true});return
+ case 'refresh312':return refresh31()
+ case 'undo312':return undoMemo312()
  case 'filterOp':ledgerOp=i-1;return render()
  case 'filterBox':ledgerBox=i;return render()
  case 'filterTime':ledgerPeriod=i;return render()
@@ -1207,7 +1221,7 @@ function act(command){if(busy||!db)return
  case 'handPick':layer='selectHome';return sheet(handLoan?'最近往來':'保管箱',handLoan?L().people.map((x,j)=>line(personName(j),money(remaining(j)),'handWho:'+j)).join(''):choose31(handBox??db.last,'handBox'))
  case 'handWho':handPerson=i;return dlg.open?close():render()
  case 'handBox':handBox=i;return close()
- case 'bill':if(db.draft)return act('op:0');start(0);return change(i,1)
+ case 'bill':if(db.draft){act('op:0');nextBill=i;return}start(0);return change(i,1)
 
  case 'tab':{
  const direction=Math.sign(i-tab)
@@ -1228,6 +1242,7 @@ function act(command){if(busy||!db)return
  case 'page':return go(i)
  case 'quick':return quick()
  case 'fast':close();return act('op:'+i)
+ case 'update31':return checkVersion31()
  case 'settings':return openPage('settings')
  case 'open':return openPage(arg)
  case 'back':return backPage()
@@ -1261,14 +1276,15 @@ function act(command){if(busy||!db)return
  return}
  case 'new':goalBox=db.boxes.length;layer='new';sheet('新增保管箱','<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" placeholder="例如：儲蓄箱">'+colorsUI(0)+iconForm(null,goalBox)+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="0"><small class="error" id="err"></small>',btn('saveGoal','新增','primary'));return setSavedFields()
  case 'color':paintColor(i);return recordFields()
- case 'op':if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i)
- case 'replace':db.draft=null;save();return start(nextOp)
+ case 'op':nextBill=null;if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i)
+ case 'replace':db.draft=null;save();start(nextOp);if(nextBill!==null){change(nextBill,1);nextBill=null}return
  case 'resume':d=structuredClone(db.draft);stack=[];return edit()
  case 'category':if(d.cat===i)return;return switchView('dialog .tabs .on',()=>{d.cat=i;if(db.draft)draft();edit()})
  case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',choose31(i?d.dst:d.src,i?'dest':'src',i?d.src:-1))
- case 'dest':d.dst=i;draft();return edit()
- case 'src':if(i===d.src)return edit();if(d.op===0||d.op===1&&d.parts){switchCashBox(i);if(d.op===1){d.cat=groupOf(Math.max(0,db.boxes[i].q.findIndex(Boolean)));draft();edit()}return}
- if(db.draft){layer='pick';return sheet('切換保管箱？','<p class="info">逐箱分開記錄。切換會清除今次未入帳數量。</p>',btn('edit','返回','secondary')+btn('switch:'+i,'清除並切換','primary'))}
+ case 'dest':if(!db.boxes[i]||i===d.src||i===d.dst)return;d.dst=i;if(db.draft||amount())draft();return edit()
+ case 'src':if(!db.boxes[i])return;if(i===d.src)return layer==='edit'?undefined:edit();if(d.op===0||d.op===1&&d.parts){switchCashBox(i);if(d.op===1){d.cat=groupOf(Math.max(0,db.boxes[i].q.findIndex(Boolean)));draft();edit()}return}
+ if(db.draft){layer='pick';return sheet('切換保管箱？','<p class="info">原箱「'+name(d.src)+'」 · '+money(amount())+'<br>切換至「'+name(i)+'」將清除上述未入帳數量。</p>',btn('edit','返回','secondary')+btn('switch:'+i,'清除並切換','primary'))}
+ return begin(d.op,i)
  case 'switch':db.draft=null;save();return begin(d.op,i)
  case 'plus':return change(i,d.q[i]+1)
  case 'minus':return change(i,d.q[i]-1)
@@ -1318,7 +1334,7 @@ const reduced={get matches(){return pref().still||matchMedia('(prefers-reduced-m
 function stop(){clearTimeout(timer);clearInterval(repeat)}
 function gesture(target){
  if(sub==='boxView'&& !dlg.open &&target.closest('.denoms,.boxDetail section:first-child .tabs'))return ['boxUnit',unit31,3,$('.denoms'),$('.columns .tabs')]
- if(target.closest('.memoRow,.plotArea,.loanFilters,.loanWindow'))return
+ if(target.closest('.trend32 .tabs,.boxPicker31,.memoRow,.plotArea,.loanFilters,.loanWindow'))return
  const tabs=target.closest('.tabs')
  if(dlg.open){
   if(layer==='goal'&&target.closest('.tabs,.estimate'))return ['range',ranges.indexOf(range),3,$('.estimate'),$('dialog .tabs')]
@@ -1513,9 +1529,9 @@ connect((state,other)=>{
   if(!db.boxes[analysisBox])analysisBox=-1
   if(!db.boxes[ledgerBox])ledgerBox=-1
  }
- if(sub==='boxView'&&!db.boxes[box31]){sub='';trail=[];page=1}
+ if(['boxView','boxLog'].includes(sub)&&!db.boxes[box31]){sub='';trail=[];page=1}
  if(sub==='person'&&!L().people[person]){sub='';trail=[];page=2}
  if(other?.prefs&&sub==='display')manageWake()
  render()
 })
-if((location.protocol==='https:'||['127.0.0.1','localhost'].includes(location.hostname))&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
+if((location.protocol==='https:'||['127.0.0.1','localhost'].includes(location.hostname))&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(watchVersion31).catch(()=>showVersion31('無法檢查離線更新'))

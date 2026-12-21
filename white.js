@@ -22,13 +22,22 @@ function whiteHome(){
  const tools=loan?[[ 'lend:'+id,'arrow-up-right','借出','out'],['receive:'+id,'arrow-down-left','收款','in'],['plans','repeat','訂閱','audit'],['split','users-round','代付','move']]:[['op:0','arrow-down-left','收入','in'],['op:1','arrow-up-right','支出','out'],['op:2','list-checks','盤點','audit'],['op:3','swap','轉移','move']]
  const actionBar='<div class="ops homeOps31">'+tools.map(([key,glyph,title,tone])=>'<button data-act="'+key+'" style="--tone:var(--'+tone+')"><i>'+mark31(glyph)+'</i>'+title+'</button>').join('')+'</div>'
  const toggles=buttons(['現金','借還'],+loan,'hand')
- return '<div class="columns white"><section>'+'<div class="homeHead31">'+(loan?pick:'<b>全部現金</b>')+btn('open:display',I('monitor')+'展示模式','display31')+'</div>'+'<div class="balance">'+money(v).replace('HK$','<span>HK$</span>')+'</div><small>'+(loan?'尚欠 · '+debts(id).filter(debt).length+' 筆未清':'全部保管箱合計')+'</small>'+finance31()+(db.draft&&!loan?btn('resume','繼續點算草稿','link'):'')+(loan&&L().draft?btn('resumeLoan','繼續借還草稿','link'):'')+'</section><section><div class="homeTools31">'+toggles+btn('open:library','全部功能 '+I('chevron-right'),'link')+'</div>'+actionBar+'<h2 class="quick31">'+(loan?'最近往來':'快速點算')+btn('handPick',loan?'選擇人物':name(b)+I('chevron-right'),'link')+'</h2><div class="bills">'+quick+'</div><div class="quickFoot31"><small>'+(loan?'揀選人物後再借出或收款':'點紙幣開始收入')+'</small>'+btn(loan?'page:2':'inventory',loan?'全部人物 ›':'庫存 ›','link')+'</div></section><section><h2>我的保管箱</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div><h2>今日待辦</h2>'+todo()+'<h2>尚未收回</h2>'+unpaid()+reminders()+'</section><section>'+btn('open:weather','<span class="weather">'+weatherText+'</span>','link')+'<h2>我的捷徑'+btn('open:layout','編輯','link')+'</h2>'+tiles(pref().quick)+'<h2>常用功能</h2>'+tiles(pref().order)+(pref().recent?.length?'<h2>最近使用</h2>'+tiles(pref().recent):'')+'<h2>最近現金操作</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')+'</section></div>'
+ const overview=loan?pick+loanValue(v)+'<small>尚欠 · '+debts(id).filter(debt).length+' 筆未清</small>':trend32()
+ const draftLink=db.draft&&!loan?btn('resume','繼續點算草稿 · '+name(db.draft.src),'link'):loan&&L().draft?btn('resumeLoan','繼續借還草稿','link'):''
+ const fast='<h2 class="quick31">'+(loan?'最近往來':'快速點算')+btn('handPick',loan?'選擇人物':name(b)+I('chevron-right'),'link')+'</h2><div class="bills">'+quick+'</div><div class="quickFoot31"><small>'+(loan?'揀選人物後再借出或收款':'點紙幣開始收入')+'</small>'+btn(loan?'page:2':'inventory',loan?'全部人物 ›':'庫存 ›','link')+'</div>'
+ const display=btn('open:display',I('monitor')+'<span>展示模式<small>'+(pref().privateDisplay?'遮罩已開':'顯示私人資料')+'</small></span>','display31')
+ return '<div class="columns white home32"><section><div class="head32">'+(loan?'': '<b>全部現金</b>')+display+'</div>'+overview+draftLink+
+ '<div class="tool32">'+toggles+(loan?'':btn('handPick',boxIcon(b)+name(b)+I('chevron-right'),'link'))+'</div>'+actionBar+
+ '<h2>待收款項</h2>'+receivables32()+'</section>'+
+ '<section><h2>我的保管箱'+btn('inventory','查看庫存 ›','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div>'+fast+'</section>'+
+ '<section><h2>今日待辦</h2>'+todo()+'<h2>尚未收回</h2>'+unpaid()+reminders()+btn('open:weather','<span class="weather">'+weatherText+'</span>','link')+'</section>'+
+ '<section><h2>我的捷徑'+btn('open:layout','編輯','link')+'</h2>'+tiles(pref().quick)+'<h2>常用功能'+btn('open:library','全部功能 '+I('chevron-right'),'link')+'</h2>'+tiles(pref().order)+(pref().recent?.length?'<h2>最近使用</h2>'+tiles(pref().recent):'')+'<h2>最近現金操作</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')+'</section></div>'
 }
 const pathsWhite={search:'M17 17l5 5M18 10a8 8 0 1 0-16 0 8 8 0 1 0 16 0',back:'M16 4l-8 8 8 8'}
 function whiteHeader(){
  const icon=k=>'<svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" fill="none"><path d="'+pathsWhite[k]+'"/></svg>'
  if(sub==='display')return '<header class="hubHeader"><button aria-label="退出展示" data-act="exit">'+icon('back')+'退出</button><h1>展示模式</h1>'+(hidden?'<span></span>':btn('settings',I('settings-2')).replace('<button','<button aria-label="設定"'))+'</header>'
- return '<header><button aria-label="'+(sub?'返回':'搜尋')+'" data-act="'+(sub?'back':'open:search')+'">'+icon(sub?'back':'search')+'</button><h1>'+esc(sub?secondary[sub]:pages[page])+'</h1>'+(sub==='settings'||maskedDisplay()?'<span></span>':'<button aria-label="設定" data-act="settings">'+I('settings-2')+'</button>')+'</header>'+(!sub?'<div class="flex"><small>'+date(now())+'</small>'+btn('pending',syncLabel(),'link')+'</div>':'')
+ return '<header><button aria-label="'+(sub?'返回':'搜尋')+'" data-act="'+(sub?'back':'open:search')+'">'+icon(sub?'back':'search')+'</button><h1>'+esc(sub?secondary[sub]:pages[page])+'</h1>'+(sub==='settings'||maskedDisplay()?'<span></span>':'<button aria-label="設定" data-act="settings">'+I('settings-2')+'</button>')+'</header>'+(!sub?'<div class="flex sync312"><small>'+date(now())+'</small>'+btn('refresh312',mark31('sync')+'更新資料','link')+btn('pending',syncLabel(),'link')+'</div>':'')
 }
 const fanKeys=['op:0','op:1','note','lend','receive']
 let finger=null,fanIndex=-1
@@ -121,7 +130,7 @@ function checkCashTime(events){
  return ''
 }
 function switchCashBox(i){
- d.parts??={};d.parts[d.src]=d.q.slice();d.q=d.parts[i]?.slice()||zero();d.src=i;stack=[];draft();edit()
+ d.parts??={};d.parts[d.src]=d.q.slice();d.q=d.parts[i]?.slice()||zero();d.src=i;stack=[];if(db.draft||amount())draft();edit()
 }
 function homeSize(){
  const v=document.querySelector('.balance')
@@ -163,12 +172,14 @@ document.addEventListener('pointermove',e=>{
   pressed=true;stop();g.moved=true
  }
  g.offset=g.mode==='memo'?Math.sign(dx)*Math.min(86,Math.abs(dx)*.8):Math.max(0,pull?Math.min(72,n*.5):n*.87)
+ if(g.mode==='memo')memoHint312(g)
  if(!reduced.matches&&!pref().still)g.el.style.translate=pull?'0 '+g.offset+'px':g.offset+'px'
 })
 function release31(e){
  const g=drag31
  drag31=null
  if(!g?.moved)return
+ g.hint?.remove()
  const from=g.el.style.translate
  g.el.style.translate=''
  if(from)g.el.animate([{translate:from},{translate:'0px'}],{duration:180,easing:'ease-out'})

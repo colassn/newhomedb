@@ -23,13 +23,18 @@ function debtShares(){
 function peopleRows(){
  const query=peopleQuery.trim().toLocaleLowerCase()
  const rows=peopleForLoans(true).filter(i=>{
-  if(query&&!L().people[i].name.toLocaleLowerCase().includes(query))return false
+  if(query&&![L().people[i].name,L().people[i].nickname,L().people[i].nick].some(v=>typeof v==="string"&&v.toLocaleLowerCase().includes(query)))return false
   return !peopleFilter||(peopleFilter===1?remaining(i)>0:remaining(i)===0)
  })
  return rows.map(i=>{
   const open=debts(i).filter(debt).length
-  const recent=L().events.find(e=>e.person===i)
-  return line('<i class="initial31" aria-hidden="true">'+esc(Array.from(L().people[i].name)[0]||'')+'</i>'+personName(i)+'<small>'+(open?open+' 筆未清':'沒有欠款')+(recent?' · '+date(recent.at):'')+'</small>',money(remaining(i)),'person:'+i)
+  const recent=L().events.reduce((t,e)=>e.person===i?Math.max(t,e.at):t,0)
+  const p=L().people[i],base=p.name.split(/[（(]/)[0].trim()
+  const nick=[p.nickname,p.nick,p.name.match(/[（(]([^）)]+)[）)]/)?.[1]].find(v=>typeof v==='string'&&v.trim())
+  const similar=L().people.some((x,j)=>j!==i&&x.name[0]===p.name[0])
+  const title=nick?esc(nick)+' · '+esc(base):personName(i)
+  const badge=Array.from(nick||p.name).slice(0,similar?2:1).join('')
+  return line('<i class="initial31" aria-hidden="true">'+esc(badge)+'</i>'+title+'<small>'+(open?open+' 筆未清':'沒有欠款')+' · '+(recent?'最近 '+date(recent):'未有往來')+'</small>',money(remaining(i)),'person:'+i)
  }).join('')||'<p class="info">'+(L().people.length?'找不到相符人物，試試其他姓名或篩選。':'新增借出、夾錢或訂閱後，朋友會顯示在這裡。')+'</p>'
 }
 function peopleView(){
@@ -170,7 +175,7 @@ function analysisView(){
  return '<section>'+window+headline+options+main+'</section><section>'+compare+total+debtShares().replace('尚欠分布','目前尚欠分布')+'<h2>本月訂閱尚欠</h2>'+(fees||'<small>本月沒有生效中的訂閱。</small>')+loanActions()+'</section>'
 }
 function loans(){
- const overview=()=>'<section class="hero"><small>尚未收回</small>'+loanValue(outstanding())+recovery(L().events)+loanActions()+'</section><section>'+monthlyFlow(L().events)+debtShares()+'<h2>最近往來</h2>'+(loanEventRows(L().events.slice(0,5))||'<small>暫無紀錄</small>')+'</section>'
+ const overview=()=>'<section class="hero"><small>尚未收回</small>'+loanValue(outstanding())+recovery(L().events)+loanActions()+(L().events.length?'<h2>近半年尚欠走勢</h2>'+balancePlot(loanPeriod(L().events,monthKey()).points,'loans'):'')+'</section><section>'+monthlyFlow(L().events)+debtShares()+'<h2>最近往來</h2>'+(loanEventRows(L().events.slice(0,5))||'<small>暫無紀錄</small>')+'</section>'
  return loanResume()+loanTabs()+'<div class="columns loanBody">'+[overview,peopleView,entriesView,analysisView][loanTab]()+'</div>'
 }
 function personPage(){

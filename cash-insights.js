@@ -27,10 +27,11 @@ function balancePlot(points,scope){
  const y=v=>Math.round((max===min?62:112-100*(v-min)/(max-min))*100)/100
  const x=t=>Math.round(30800*(t-rows[0].t)/span)/100+6
  const path=rows.map(({t,v},i)=>i?'H'+x(t)+'V'+y(v):'M'+x(t)+' '+y(v)).join('')
+ const area=['home','loans'].includes(scope)?'<defs><linearGradient id="fill32" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".17"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#fill32)" d="'+path+'V122H6Z"/>':''
  const json=rows.map(r=>[r.t,r.v,x(r.t),y(r.v)])
  return '<div class="balanceGraph" data-kind="'+scope+'"><div class="flex"><small>最高 '+money(max)+'</small><small>最低 '+money(min)+'</small></div>'+
   '<div class="plotArea" role="slider" aria-label="'+(scope==='loans'?'尚欠走勢':'結餘走勢')+'" tabindex="0" aria-valuemin="0" aria-valuemax="'+(rows.length-1)+'" aria-valuenow="'+(rows.length-1)+'" aria-valuetext="'+time(rows.at(-1).t)+' '+money(rows.at(-1).v)+'" data-points="'+JSON.stringify(json)+'">'+
-  '<svg viewBox="0 0 320 124" preserveAspectRatio="none" aria-hidden="true"><path class="gridlines" d="M5 12H315 M5 62H315 M5 112H315"/><path class="priceLine" d="'+path+'"/><line class="probe" x1="314" x2="314" y1="7" y2="117"/><circle cx="314" cy="'+y(rows.at(-1).v)+'" r="4"/></svg></div>'+
+  '<svg viewBox="0 0 320 124" preserveAspectRatio="none" aria-hidden="true"><path class="gridlines" d="M5 12H315 M5 62H315 M5 112H315"/>'+area+'<path class="priceLine" d="'+path+'"/><line class="probe" x1="314" x2="314" y1="7" y2="117"/><circle cx="314" cy="'+y(rows.at(-1).v)+'" r="4"/></svg></div>'+
   '<div class="flex"><small>'+date(rows[0].t)+'</small><small>'+date(rows.at(-1).t)+'</small></div><div class="line plotReading"><span>'+time(rows.at(-1).t)+'</span><b>'+money(rows.at(-1).v)+'</b></div></div>'
 }
 function selectGraph(el,rows,index){
