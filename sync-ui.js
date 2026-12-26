@@ -34,6 +34,7 @@ function updateDevices(){
   const list=$('#deviceList')
   if(!list)return
   list.innerHTML=pairedList.map((x,i)=>line(esc(x.name)+'<small>'+esc(x.id.slice(-6))+(x.self?' · 此裝置':'')+'</small>','撤銷','sync:revoke-'+i)).join('')||'<small>未配對裝置</small>'
+  visualGroups(list)
   const here=$('[data-act="sync:here"]')
   if(here)here.hidden=pairedList.some(x=>x.self)
  }

@@ -43,7 +43,7 @@ function peopleView(){
   '<section><h2>尚未收回</h2>'+loanValue(outstanding())+loanActions()+'</section>'
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='peopleQuery'){peopleQuery=e.target.value;$('#peopleRows').innerHTML=peopleRows()}
+ if(e.target.id==='peopleQuery'){peopleQuery=e.target.value;$('#peopleRows').innerHTML=peopleRows();visualGroups($('#peopleRows'))}
 })
 function loanEventRows(events){
  const indices=new Map(L().events.map((e,i)=>[e,i]))
@@ -161,7 +161,7 @@ function analysisView(){
  const next=end<monthKey()
  const step=(n,available)=>'<button data-act="loanWindow:'+n+'" aria-label="'+(n<0?'上六個月':'下六個月')+'" '+(available?'':'disabled')+'>'+I('chevron-right')+'</button>'
  const window='<div class="loanWindow">'+step(-1,previous)+'<b>'+period.first+' 至 '+end+'</b>'+step(1,next)+'</div>'
- const options=loanFilter('insightMode',['走勢圖','逐月表格'],insightMode)
+ const options=loanFilter('insightMode',['走勢圖','每月圖示格'],insightMode)
  const title=end===monthKey()?'尚未收回':'期末尚欠'
  const difference=period.lent-period.paid
  const change=(difference>0?'+ ':'')+money(difference)

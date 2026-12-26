@@ -1,5 +1,8 @@
 // Shared 3.1 presentation helpers. Existing boxes retain their original IDs.
 const glyph31={
+ search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6',
+ tag:'M3 3h9l10 10-9 9L3 12zM9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+ box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 4.5l9 5',
  safe:'M4 3h16v17H4zM7 20v2m10-2v2M16 7v9M3 7h2m-2 8h2M13 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0M10 8V6m0 8v2',
  target:'M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4',
  bag:'M4 7h16l1 14H3L4 7m4 2V6a4 4 0 1 1 8 0v3',

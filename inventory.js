@@ -1,6 +1,16 @@
 const inventoryView=(()=>{
  const api='https://script.google.com/macros/s/AKfycbyXdKF0LO7tTwGNBWNOew5UPVjvRMd1JFrUn7ud05qnXxTCsA58TM4qRfoFoD3eMlit/exec' // 部署後填入受信任的 HTTPS API 根網址
  let item='',epoch=0
+ let recent=null
+ function getItems(){
+  const owner=window.inventoryScope?.()
+  if(!owner)return Promise.reject(Error('請先登入'))
+  if(recent?.owner===owner&&Date.now()<recent.until)return recent.value
+  const slot={owner,until:Date.now()+15000,value:request('/items')}
+  recent=slot
+  slot.value.then(()=>{if(recent===slot)recent=null},()=>{if(recent===slot)recent=null})
+  return slot.value
+ }
  let pushTimer
  let pendingKey=''
  function bindScope(){
@@ -8,13 +18,15 @@ const inventoryView=(()=>{
   if(scope)pendingKey='inventory-pending:'+location.pathname+':'+scope
  }
  function clearPending(){try{sessionStorage.removeItem(pendingKey)}catch{}}
- document.addEventListener('session-locked',()=>{clearTimeout(pushTimer);epoch++;scan++;place=null;tagId='';editing=null;item='';clearPending();document.querySelector('#inventoryPanel')?.replaceChildren()})
+ document.addEventListener('session-locked',()=>{recent=null;clearTimeout(pushTimer);epoch++;scan++;place=null;tagId='';editing=null;item='';clearPending();document.querySelector('#inventoryPanel')?.replaceChildren()})
  async function request(path,body){
+  if(body)recent=null
   if(!api)throw Error('尚未連接物品服務')
   if(api.startsWith('https://script.google.com/')){
    const route=path.startsWith('/watch?')?'/revision':path
    const response=await fetch(api,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({path:route,body,token:await inventoryToken()})})
    const result=await response.json()
+   if(body||result.status!==200)recent=null
    if(result.status!==200){
     const error=Error(result.status===403?'請重新登入或檢查擁有者權限':result.error||'未確認')
     error.status=result.status
@@ -52,7 +64,8 @@ const inventoryView=(()=>{
    const a=document.createElement('a');a.download='PersonalOS-history.json'
    a.href=URL.createObjectURL(new Blob([JSON.stringify(events,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   })
-  const list=node(root,'article')
+  filters.className='invFilters'
+  const list=node(root,'article');list.className='invTiles timelineTiles'
   function draw(){
    list.replaceChildren()
    if(item)button(list,'顯示全部物品',()=>{item='';draw()})
@@ -62,11 +75,15 @@ const inventoryView=(()=>{
     if(item&&e.itemId!==item||![time,[e.name,e.before?.名稱,e.itemId],[e.from,e.to],e.type,e.device,e.source].every((v,i)=>String(v??'').toLowerCase().includes(inputs[i].value.toLowerCase())))continue
     count++
     const d=node(list,'details')
-    node(d,'summary',(e.time?'':'觀測 ')+time+' · '+e.type+' · '+e.name)
+    const summary=node(d,'summary')
+    if(typeof mark31==='function')node(summary,'i').innerHTML=mark31(e.type==='取用'?'arrow-up-right':e.type==='歸位'?'arrow-down-left':'clock-3')
+    node(summary,'small',(e.time?'':'觀測 ')+time)
+    node(summary,'strong',e.name)
+    node(summary,'b',e.type)
     node(d,'p',e.source+' · '+(e.result==='失敗'?e.error:'已儲存')+' · '+(e.delivery?.done?'已同步':'待同步')+' '+e.note)
     for(const [k,v] of Object.entries(e.changes))node(d,'p',k+'　'+JSON.stringify(v.舊)+' → '+JSON.stringify(v.新))
     button(d,'只看這件物品',()=>{item=e.itemId;draw()})
-    node(d,'pre',JSON.stringify(e,null,2))
+    d.ontoggle=()=>{if(d.open&&!d.querySelector('pre'))node(d,'pre',JSON.stringify(e,null,2))}
    }
    if(!count)node(list,'p','沒有符合的紀錄')
   }
@@ -74,7 +91,7 @@ const inventoryView=(()=>{
  }
  function problems(root,issues){
   bindScope()
-  const alert=node(root,'aside')
+  const alert=node(root,'aside');alert.className='invTiles'
   for(const problem of issues){
    const d=node(alert,'details')
    node(d,'summary',problem.error+' · '+(problem.row?.名稱||problem.current?.名稱||problem.itemId))
@@ -101,11 +118,18 @@ const inventoryView=(()=>{
   return n
  }
  function links(root,pairs){
-  for(const [route,title] of pairs)button(root,title,()=>{
+  const grid=node(root,'div');grid.className='invTiles'
+  const symbols={itemFind:'search',inventory:'plus',itemTake:'arrow-up-right',itemBack:'arrow-down-left',itemMore:'layout-grid',itemPlaces:'house',itemTags:'tag',itemCheck:'list-checks',audit:'clock-3',itemSync:'swap'}
+  for(const [route,title] of pairs){
+   const tile=button(grid,'',()=>{
    if(route==='inventory')editing=null
    if(route==='audit')item=''
    openPage(route)
   })
+   tile.dataset.route=route
+   if(typeof mark31==='function')node(tile,'i').innerHTML=mark31(symbols[route])
+   node(tile,'span',title)
+  }
  }
  function scope(root,items){
   if(!place)return items
@@ -214,13 +238,17 @@ const inventoryView=(()=>{
  }
  function find(root,items){
   const search=field(root,'搜尋名稱、別名、包裝袋或位置','','search')
-  const results=node(root,'article')
+  const results=node(root,'article');results.className='invTiles'
   function show(){
    results.replaceChildren()
    for(const {key,data:a,version,last,synced,at,issue} of items){
     if(![a.名稱,a.別名,a.位置,a.包裝袋].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))continue
     const d=node(results,'details'),base={itemId:key,version}
-    node(d,'summary',a.名稱+' · '+(a.已刪除?'已刪除':(a.位置||'位置未定')+' · '+(a.狀況||'未評估')+' · 在位 '+a.在位+' · 取用 '+a.取用中))
+    const title=node(d,'summary')
+    if(typeof mark31==='function')node(title,'i').innerHTML=mark31(a.已刪除?'x':a.取用中?'arrow-up-right':'box')
+    node(title,'strong',a.名稱)
+    node(title,'small',a.已刪除?'已刪除':(a.位置||'位置未定')+' · '+(a.狀況||'未評估'))
+    if(!a.已刪除)node(title,'b','在位 '+a.在位+' · 取用 '+a.取用中)
     node(d,'small','網站已儲存 · '+(issue?issue.error:synced?'試算表已同步 '+at:'試算表待同步'))
     for(const k of ['別名','類別','包裝袋','原購價','單位','備註'])if(a[k]!==undefined&&a[k]!=='')node(d,'p',k+'　'+a[k])
     button(d,'歷史紀錄',()=>{item=key;openPage('audit')})
@@ -238,10 +266,11 @@ const inventoryView=(()=>{
   const rows=[]
   links(root,[['itemTake','取用'],['itemBack','歸位'],['inventory','快速登記']].filter(([key])=>key!==page))
   const destination=page==='itemTake'?field(root,'去向（選填）'):null
+  const grid=node(root,'div');grid.className='invTiles stockGrid'
   for(const {key,data:a,version} of items){
    const loans=Object.entries(a.借出)
    if(page==='itemTake'&&!a.在位||page==='itemBack'&&!loans.length)continue
-   const line=node(root,'article')
+   const line=node(grid,'article');if(typeof mark31==='function')node(line,'i').innerHTML=mark31('box')
    node(line,'strong',a.名稱+' · '+a.位置+' · 在位 '+a.在位)
    const select=page==='itemBack'?node(line,'select'):null
    if(select)for(const [id,n] of loans)node(select,'option','取用 '+id.slice(0,8)+' · 未還 '+n).value=id
@@ -277,11 +306,18 @@ const inventoryView=(()=>{
   if(!rows.length)node(root,'p','目前沒有可'+action+'的物品')
  }
  async function directory(root,page){
+  const seq=root.dataset.seq,current=epoch
   const {locations,tags}=await request('/directory')
-  if(!root.isConnected)return
+  if(!root.isConnected||current!==epoch||root.dataset.seq!==seq)return
+  const board=node(root,'div');board.className='invTiles'
+  function heading(d,text,icon){
+   const title=node(d,'summary')
+   if(typeof mark31==='function')node(title,'i').innerHTML=mark31(icon)
+   node(title,'strong',text)
+  }
   if(page==='itemPlaces'){
    for(const loc of [{key:null,name:'',parent:''},...locations]){
-    const d=node(root,'details');node(d,'summary',loc.key?[loc.parent,loc.name].filter(Boolean).join(' › '):'新增位置')
+    const d=node(board,'details');heading(d,loc.key?[loc.parent,loc.name].filter(Boolean).join(' › '):'新增位置',loc.key?'house':'plus')
     const name=field(d,'名稱',loc.name),parent=field(d,'上層位置',loc.parent)
     const id=crypto.randomUUID()
     button(d,'儲存位置',guard(root,async()=>{
@@ -294,7 +330,7 @@ const inventoryView=(()=>{
   }
   if(!locations.length)links(root,[['itemPlaces','先建立位置']])
   for(const loc of locations){
-   const d=node(root,'details');node(d,'summary',loc.name)
+   const d=node(board,'details');heading(d,loc.name,'tag')
    const change=async(tagId,enabled)=>{
     await request('/tags',{tagId,enabled,locationId:loc.key})
     await load(root,page)
@@ -329,18 +365,34 @@ const inventoryView=(()=>{
     if(current===epoch&&root.isConnected){root.replaceChildren();historyView(root,events)}
     return
    }
-   const {revision,status,last}=await request('/revision')
-   const items=await request('/items')
-   const issues=await request('/issues')
-   if(!root.isConnected||current!==epoch||root.dataset.seq!==seq)return
+   const live=()=>root.isConnected&&current===epoch&&root.dataset.seq===seq
+   if(['itemsHome','itemMore','inventory','itemPlaces','itemTags'].includes(page)){
+    root.replaceChildren();recovery(root,page)
+    if(page==='itemPlaces'||page==='itemTags')return await directory(root,page)
+    if(page==='inventory'&&editing){const rows=await getItems();if(live())register(root,rows);return}
+    if(page==='inventory'){
+     register(root,[])
+     const rows=await getItems()
+     if(live())for(const pos of new Set(rows.map(i=>i.data.位置).filter(Boolean)))node(root.querySelector('datalist'),'option').value=pos
+     return
+    }
+    const home=page==='itemsHome'
+    if(home){resetTag();editing=null;item=''}
+    links(root,home?[['itemFind','找物品'],['inventory','快速登記'],['itemTake','取用'],['itemBack','歸位'],['itemMore','更多']]:[['itemPlaces','位置管理'],['itemTags','實體標籤'],['itemCheck','盤點'],['audit','操作紀錄'],['itemSync','同步狀態']])
+    if(home){
+     const rows=await getItems()
+     if(!live())return
+     root.querySelector('[data-route=itemBack] span').textContent='歸位 · '+active(rows).reduce((s,i)=>s+Object.keys(i.data.借出).length,0)+' 筆'
+     if(rows.some(i=>i.issue))links(root,[['itemSync','待確認']])
+    }
+    return
+   }
+   const sync=page==='itemSync'
+   const [{revision,status,last},items,issues]=await Promise.all([request('/revision'),sync?request('/items'):getItems(),sync?request('/issues'):[]])
+   if(!live())return
    root.replaceChildren();root.dataset.dirty=''
    recovery(root,page)
-   if(page==='itemsHome'){
-    resetTag();editing=null;item=''
-    links(root,[['itemFind','找物品'],['inventory','快速登記'],['itemTake','取用'],['itemBack','歸位 · '+active(items).reduce((s,i)=>s+Object.keys(i.data.借出).length,0)+' 筆'],['itemMore','更多']])
-   }else if(page==='itemMore'){
-    links(root,[['itemPlaces','位置管理'],['itemTags','實體標籤'],['itemCheck','盤點'],['audit','操作紀錄'],['itemSync','同步狀態 · '+issues.length+' 項待確認']])
-   }else if(page==='itemSync'){
+   if(sync){
     node(root,'p','網站已儲存 '+items.length+' 筆 · 待同步 '+items.filter(i=>!i.synced).length+' 筆')
     if(status||last)node(root,'p','上次比對結果 · '+(status||'未知')+' · 最近成功時間（香港） '+(last||'尚無紀錄'))
     problems(root,issues)
@@ -354,26 +406,23 @@ const inventoryView=(()=>{
       node(root,'p','已復原 '+result.reverted.length+' 筆，略過 '+result.skipped.length+' 筆')
      }))
     }
-    for(const i of items)node(root,'p',i.data.名稱+' · '+(i.issue?.error||(i.synced?'已同步 '+i.at:'待同步')))
-   }else if(page==='inventory')register(root,items)
-   else if(page==='itemFind')find(root,items)
-   else if(['itemPlaces','itemTags'].includes(page))await directory(root,page)
+    const grid=node(root,'div');grid.className='invTiles'
+    for(const i of items){const tile=node(grid,'section');if(typeof mark31==='function')node(tile,'i').innerHTML=mark31('box');node(tile,'strong',i.data.名稱);node(tile,'small',i.issue?.error||(i.synced?'已同步 '+i.at:'待同步'))}
+   }else if(page==='itemFind')find(root,items)
    else stock(root,page,scope(root,active(items)))
-   if(issues.length&&page==='itemsHome')links(root,[['itemSync','待確認 · '+issues.length]])
-   if(['inventory','itemPlaces','itemTags','itemMore'].includes(page))return
    const watch=async()=>{
     if(!root.isConnected||current!==epoch||root.dataset.seq!==seq)return
     const busy=()=>document.hidden||root.inert||root.dataset.dirty||root.querySelector('details[open],input:focus')||root.querySelector('input[type=search]')?.value
     if(!busy()){
      try{
       const next=await request('/watch?since='+encodeURIComponent(revision))
-      if(next.revision!==revision&&root.isConnected&&root.dataset.seq===seq&&!busy())return load(root,page)
+      if(next.revision!==revision&&root.isConnected&&root.dataset.seq===seq&&!busy()){recent=null;return load(root,page)}
      }catch{if(!root.querySelector('.notice'))node(root,'p','無法確認同步，稍後重試').className='notice'}
     }
     setTimeout(watch,api.startsWith('https://script.google.com/')?30000:3000)
    }
-   setTimeout(watch,1000)
-  }catch(e){if(root.dataset.seq===seq)root.textContent=e.message}
+   setTimeout(watch,30000)
+  }catch(e){if(root.dataset.seq===seq&&current===epoch){if(root.querySelector('form,.invTiles'))node(root,'p',e.message);else root.textContent=e.message}}
  }
  async function resume(){
   if(!location.hash.startsWith('#tag/')||!window.inventoryScope?.()||typeof maskedDisplay==='function'&&maskedDisplay())return
@@ -384,8 +433,7 @@ const inventoryView=(()=>{
   place=null;tagId='';entry=null
   try{
    if(!match)throw Error()
-   const tag=await request('/tags/'+match[1])
-   const data=await request('/directory')
+   const [tag,data]=await Promise.all([request('/tags/'+match[1]),request('/directory')])
    if(run!==scan||location.hash!==hash)return
    const loc=data.locations.find(l=>l.key===tag.locationId)
    if(!tag.enabled||!loc)throw Error()

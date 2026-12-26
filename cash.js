@@ -59,6 +59,18 @@ function dock(){
  const at=i=>btn('page:'+i,I(glyphs[i])+labels[i],page===i?'on':'')
  return '<nav aria-label="主導覽">'+at(0)+at(1)+'<button class="add" aria-label="快捷操作" data-act="quick">'+I('plus')+'</button>'+at(2)+at(3)+'</nav>'
 }
+function visualGroups(root){
+ for(const el of root.querySelectorAll('.screen .line,.screen .progressLoan,.screen .loanTableRow,.screen .boxEntry')){
+  if(el.closest('#inventoryPanel,.standby,header')||(el.matches('.line')&&!el.previousElementSibling?.matches('.line')&&!el.nextElementSibling?.matches('.line')&&!el.closest('#peopleRows,#deviceList')))continue
+  el.classList.add('visualCell')
+  if(!el.querySelector('svg:not(.lucide-chevron-right),i')&&!el.matches('.boxEntry,.progressLoan')){
+   const mark=document.createElement('i')
+   mark.setAttribute('aria-hidden','true')
+   mark.innerHTML=mark31(el.closest('#deviceList')?'settings-2':el.closest('.loanBody,#peopleRows')?'hand-coins':el.closest('.settings31')?'settings-2':el.dataset.act?.startsWith('open:')?'layout-grid':'wallet')
+   el.prepend(mark)
+  }
+ }
+}
 function render(root=main){
  if(root===main&&(page!==3||sub))clearUndo312()
  if(!db)return
@@ -72,6 +84,7 @@ function render(root=main){
  if(guestMode()){
   page=3
   root.innerHTML='<div class="screen">'+(sub==='sync'?syncHeader()+syncPage():memoHomeHeader()+notes())+'</div>'
+  visualGroups(root)
   if(root===main){syncHistory();updateDevices()}
   return
  }
@@ -80,6 +93,7 @@ function render(root=main){
  const header=whiteHeader()
  const switches=root===main?captureSwitches():null
  root.innerHTML='<div class="screen">'+header+content+'</div>'+(sub?'':dock())
+ visualGroups(root)
  if(sub==='cashset')preparePadFields(root)
  const figure=root.querySelector('.balance,.big')
  if(previous&&figure&&previous!==figure.textContent&&!reduced.matches&&!pref().still)figure.animate([{translate:'0 5px',opacity:.65},{translate:'0px',opacity:1}],{duration:165})
@@ -124,7 +138,7 @@ const listPeople=()=>modules.loans.people.map((x,i)=>[x,i,remaining(i)]).filter(
 const personName=i=>esc(modules.loans.people[i].name)
 function unpaid(){return listPeople().map(([x,i,v])=>line(personName(i),money(v),'person:'+i)).join('')||'<small>目前沒有未還款項</small>'}
 function todo(){return modules.memos.items.map((x,i)=>x.done||x.general?'':line(esc(x.text),'待辦','note:'+i)).join('')||'<small>今日沒有待辦</small>'}
-function home(){return btn('open:itemsHome','物品 ›','line')+whiteHome()}
+function home(){return '<div class="homeShortcuts">'+btn('open:itemsHome',mark31('box')+'物品 ›','')+btn('open:audit',mark31('clock-3')+'操作紀錄','')+'</div>'+whiteHome()}
 function toggle(key,label,on){
  return '<button class="line" role="switch" aria-checked="'+!!on+'" data-act="toggle:'+key+'">'+label+'<i class="switch"></i></button>'
 }
