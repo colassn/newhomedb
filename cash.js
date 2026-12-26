@@ -50,7 +50,7 @@ let analysisBox=-1
 let page=0,sub='',person=-1,loanTab=0
 const labels=['首頁','現金','借還','備忘'],glyphs=['house','wallet','hand-coins','notebook-pen']
 const pages=['PersonalOS','現金管理','借還款','備忘錄']
-const secondary={boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
+const secondary={itemsHome:'物品',itemFind:'找物品',itemTake:'取用',itemBack:'歸位',itemCheck:'盤點',itemMore:'更多',itemPlaces:'位置管理',itemTags:'實體標籤',itemSync:'同步狀態',inventory:'快速登記',audit:'操作紀錄',boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
 const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,7,8],theme:'light'}}
 const pref=()=>modules.prefs
 const darkMode=matchMedia('(prefers-color-scheme:dark)')
@@ -124,7 +124,7 @@ const listPeople=()=>modules.loans.people.map((x,i)=>[x,i,remaining(i)]).filter(
 const personName=i=>esc(modules.loans.people[i].name)
 function unpaid(){return listPeople().map(([x,i,v])=>line(personName(i),money(v),'person:'+i)).join('')||'<small>目前沒有未還款項</small>'}
 function todo(){return modules.memos.items.map((x,i)=>x.done||x.general?'':line(esc(x.text),'待辦','note:'+i)).join('')||'<small>今日沒有待辦</small>'}
-function home(){return whiteHome()}
+function home(){return btn('open:itemsHome','物品 ›','line')+whiteHome()}
 function toggle(key,label,on){
  return '<button class="line" role="switch" aria-checked="'+!!on+'" data-act="toggle:'+key+'">'+label+'<i class="switch"></i></button>'
 }
@@ -402,13 +402,14 @@ document.addEventListener('pointerup',finishSwitch)
 document.addEventListener('pointercancel',finishSwitch)
 window.addEventListener('blur',finishSwitch)
 function settingsPage(){
+ if(sub==='audit'||sub==='inventory'||sub.startsWith('item'))return inventoryView(sub)
  if(sub==='preferences')return preferencesPage()
  if(sub==='backup')return backupPage()
  if(sub==='sync')return syncPage()
  if(sub==='appearance')return '<h2>主題</h2>'+buttons(['跟隨系統','淺色','深色'],['system','light','dark'].indexOf(pref().theme),'theme')+toggle('still','減少動態效果',pref().still)+'<h2>文字大小</h2>'+buttons(['標準','大','特大'],pref().typeScale||0,'typeScale')+'<h2>主題顏色</h2>'+['松綠','海藍','葡萄紫'].map((x,i)=>line(x,pref().accent===['#096754','#1d60cd','#7844bf'][i]?'✓':'','accent:'+i)).join('')
  if(sub==='security')return privateSettings()
  if(sub==='cashset')return '<h2>大額提示門檻（HK$）</h2><input aria-label="大額提示門檻（港幣）" id="limit" inputmode="decimal" value="'+(db.limit||50000)/100+'"><small id="err"></small>'+btn('limit','儲存','line')+btn('goal:-1','總儲蓄目標','line')
- return settings31()
+ return settings31()+btn('open:itemsHome','物品','line')+btn('open:audit','操作紀錄','line')
 }
 function extra(){
  if(sub==='boxLog')return boxLog312()
@@ -1532,6 +1533,7 @@ connect((state,other)=>{
  if(['boxView','boxLog'].includes(sub)&&!db.boxes[box31]){sub='';trail=[];page=1}
  if(sub==='person'&&!L().people[person]){sub='';trail=[];page=2}
  if(other?.prefs&&sub==='display')manageWake()
- render()
+ if(!sub?.startsWith('item')&&sub!=='inventory'&&sub!=='audit'||!document.querySelector('#inventoryPanel'))render()
+ inventoryView.resume()
 })
 if((location.protocol==='https:'||['127.0.0.1','localhost'].includes(location.hostname))&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(watchVersion31).catch(()=>showVersion31('無法檢查離線更新'))

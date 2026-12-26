@@ -599,3 +599,18 @@ nav{transition:padding .2s ease}
  .home32 .due32 .line>b{grid-area:2/1;max-width:100%;text-align:left;margin:0 0 0 40px}
  .home32 .due32 .line>svg{grid-area:1/2/3}
 }
+
+#inventoryPanel section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+#inventoryPanel input{min-width:0;width:100%;font-size:1rem}
+#inventoryPanel details{border-inline-start:2px solid var(--in);padding:.6rem 1rem;overflow-wrap:anywhere}
+#inventoryPanel summary{cursor:pointer;line-height:1.6;padding-block:.5rem}
+#inventoryPanel pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#inventoryPanel{overflow-wrap:anywhere;max-width:48rem;margin:auto;padding-block-end:6rem}
+#inventoryPanel label,#inventoryPanel select,#inventoryPanel article,#inventoryPanel canvas{display:block;max-width:100%;margin:.65rem 0}
+#inventoryPanel input,#inventoryPanel select{min-height:44px;font:inherit;padding:.65rem;color:inherit;background:var(--soft);border:0;border-radius:10px}
+#inventoryPanel article{padding:.75rem 0;border-bottom:1px solid var(--soft)}
+#inventoryPanel .invBar{display:flex;position:sticky;bottom:max(.5rem,env(safe-area-inset-bottom));gap:.5rem;background:var(--bg);z-index:3;padding:.5rem 0}
+#inventoryPanel .invBar button{background:var(--in);color:white;min-height:50px;border-radius:14px;flex:auto;justify-content:center;padding:.5rem}
+#inventoryPanel button:disabled{opacity:.55}
+#inventoryPanel canvas{width:220px}
+@media print{body:has(.printing) *{visibility:hidden}body .printing,body .printing *{visibility:visible!important}body .printing{position:absolute;inset:0 auto auto 0;color:black}}
