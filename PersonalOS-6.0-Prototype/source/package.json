@@ -1,0 +1,19 @@
+{
+  "name": "personalos-six-prototype",
+  "private": true,
+  "type": "module",
+  "version": "6.0.0-preview.1",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build && node pack.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "preact": "10.27.2"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.2.4"
+  }
+}
