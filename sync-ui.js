@@ -21,6 +21,7 @@ function pendingRows(pending){
 function updateStatus(){
  if(!db)return
  for(const el of document.querySelectorAll('[data-status],[data-act="pending"].link'))el.textContent=syncLabel()
+ $('.connection')?.classList.toggle('pendingState',pendingChanges().length>0)
  const list=$('#pendingList');if(list)list.innerHTML=pendingRows(pendingChanges())
  const pending=$('#memoNotice')
  if(pending)pending.innerHTML=memoNotice()
@@ -90,7 +91,7 @@ document.addEventListener('session-locked',()=>{
  document.querySelector('#pushReminder')?.remove()
  stopDevices?.();stopDevices=null;pairedList=[];targetDevice=null;inviteUID=''
  db=null;modules.loans={people:[],events:[],plans:[]};modules.memos={items:[]};modules.prefs={order:[],quick:[],theme:'light'}
- forgetRestore();d=proposal=form=comparison=recentForm=reviseProposal=null;stack=[];chosen=[];memoFilter=''
+ forgetRestore();d=proposal=form=comparison=recentForm=reviseProposal=null;stack=[];chosen=[];memoFilter='';memoGroup=0;memoLimit=50
  hidden=true;layer='';page=0;sub='';trail=[];clearTimeout(draftTimer)
  manageWake();dlg.close();dlg.replaceChildren();main.replaceChildren()
 })
@@ -102,23 +103,63 @@ function syncHeader(){
 function memoHomeHeader(){
  return '<header><span></span><h1>備忘錄</h1><button data-act="open:sync" aria-label="備忘同步">'+I('settings-2')+'</button></header><div class="flex"><small>已配對 · 只限備忘</small>'+btn('pending',syncLabel(),'link')+'</div>'
 }
+let memoLimit=50
 function memoList(){
- const all=modules.memos.items
- const needle=memoFilter.trim().toLocaleLowerCase()
- const groups=['置頂','待辦','一般備忘',...(pref().completed===false?[]:['已完成'])]
- return groups.map((text,index)=>{const j=index===3
-  const rows=all.map((x,i)=>({x,i})).filter(({x})=>(x.done?3:x.pinned?0:x.general?2:1)===index&&x.text.toLocaleLowerCase().includes(needle))
-  if(!rows.length&&(index===0||index===2))return ''
-  return '<section class="memoGroup"><h2>'+text+'<small>'+rows.length+' 項</small></h2>'+(
-  rows.map(({x,i})=>'<div class="memoRow"><button aria-label="'+(j?'還原':'完成')+'第 '+(i+1)+' 則備忘" class="memoMark'+(j?' complete':'')+'" data-act="done:'+i+'"><span>'+(j?'✓':'')+'</span></button><button class="memoText" data-act="note:'+i+'"><span>'+esc(x.text)+'</span><small>'+(j?'完成於 '+time(x.done):time(x.at))+'</small></button>'+(j?'':'<button class="memoPin" data-act="pin:'+i+'" aria-label="置頂備忘" aria-pressed="'+!!x.pinned+'">'+mark31('pin')+'</button>')+'</div>').join('')||'<small class="memoEmpty">'+(needle?'沒有相符備忘':j?'暫時沒有已完成項目':'今日沒有待辦')+'</small>')+'</section>'
+ const all=modules.memos.items,needle=memoFilter.trim().toLocaleLowerCase()
+ const labels=['全部','待辦','一般','已完成']
+ const counts=[0,0,0,0],groups=[[],[],[],[]]
+ const active=memoGroup===3&&pref().completed===false?0:memoGroup
+ for(const [i,x] of all.entries()){
+  if(x.done&&pref().completed===false||needle&&!x.text.toLocaleLowerCase().includes(needle))continue
+  const type=x.done?3:x.general?2:1
+  counts[0]++;counts[type]++
+  if(active&&type!==active)continue
+  groups[x.pinned&&!x.done?0:type].push({x,i})
+ }
+ const filters=labels.map((text,id)=>id===3&&pref().completed===false?'':`<button data-act="memoGroup:${id}" aria-pressed="${active===id}">${text}<small>${counts[id]}</small></button>`).join('')
+ function row({x,i}){
+  const done=!!x.done,category=x.general?'一般備忘':'待辦'
+  const stamp=done?'完成於 '+time(x.done):time(x.at)
+  const pin=done?'':`<button class="memoPin" data-act="pin:${i}" aria-label="${x.pinned?'取消置頂':'置頂'}第 ${i+1} 則備忘" aria-pressed="${!!x.pinned}">${mark31('pin')}</button>`
+  return `<div class="memoRow${done?' isDone':''}">
+   <button aria-label="${done?'還原':'完成'}第 ${i+1} 則備忘" class="memoMark${done?' complete':''}" data-act="done:${i}"><span>${done?'✓':''}</span></button>
+   <button class="memoText" data-act="note:${i}"><span>${esc(x.text)}</span><small>${x.pinned&&!done?category+' · ':''}${stamp}</small></button>${pin}
+  </div>`
+ }
+ let left=memoLimit
+ const sections=groups.map((entries,index)=>{
+  if(!entries.length||!left)return ''
+  if(index===3)entries.sort((a,b)=>b.x.done-a.x.done)
+  const visible=entries.slice(0,left)
+  left-=visible.length
+  return `<section class="memoGroup"><h2>${['置頂','待辦','一般備忘','已完成'][index]}<small>${entries.length} 項</small></h2>${visible.map(row).join('')}</section>`
  }).join('')
+ const rest=counts[active]-memoLimit
+ const empty=needle?'找不到相符備忘':active?'這個分類還沒有項目':'寫下第一則備忘，或新增待辦。'
+ return `<div class="scopeFilters" role="group" aria-label="備忘篩選">${filters}</div>
+ <div class="memoColumns">${sections||'<p class="emptyLabel">'+empty+'</p>'}</div>
+ ${rest>0?btn('moreMemos','再顯示 '+Math.min(50,rest)+' 則 · 剩餘 '+rest+' 則','line link'):''}`
 }
-function memoDraftAction(){return modules.memos.draft?btn('resumeNote','繼續備忘草稿','line'):''}
+function memoDraftAction(){return modules.memos.draft?btn('resumeNote',mark31('edit')+'繼續備忘草稿'+I('chevron-right'),'toolRow'):''}
 function memoView(){
- return '<div id="memoNotice">'+memoNotice()+'</div><div class="memoTools">'+btn('note',I('notebook-pen')+'新增備忘','primary')+btn('allnotes','全部備忘','secondary')+'</div><input type="search" id="memoFind" aria-label="搜尋備忘" placeholder="搜尋備忘" value="'+esc(memoFilter)+'"><div id="memoDraft">'+memoDraftAction()+'</div><div id="memoList">'+memoList()+'</div>'+btn('open:sync',guestMode()?'管理配對裝置':'備忘同步與裝置','link')
+ return `<div class="memoDesk">
+  <div id="memoNotice">${memoNotice()}</div>
+  <div class="memoTop"><label>${mark31('search')}<input type="search" id="memoFind" aria-label="搜尋備忘" placeholder="搜尋備忘" value="${esc(memoFilter)}"></label>
+   ${btn('note',I('plus')+'新增備忘','primary')}</div>
+  <div id="memoDraft">${memoDraftAction()}</div><div id="memoList">${memoList()}</div>
+  <div class="memoLinks">${btn('allnotes',mark31('notebook-pen')+'全部備忘','link')}${btn('open:sync',mark31('sync')+(guestMode()?'管理配對裝置':'同步與裝置'),'link')}</div>
+ </div>`
+}
+function chooseMemoGroup(i){
+ if(!$('#memoList'))return
+ const dir=i-memoGroup
+ memoGroup=i;memoLimit=50
+ $('#memoList').innerHTML=memoList()
+ if(dir)revealSelection($('#memoList'),dir)
+ $('[data-act="memoGroup:'+i+'"]')?.focus({preventScroll:true})
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='memoFind'){memoFilter=e.target.value;$('#memoList').innerHTML=memoList()}
+ if(e.target.id==='memoFind'){memoFilter=e.target.value;memoLimit=50;$('#memoList').innerHTML=memoList()}
 })
 function memoComparison(c){
  const detail=x=>x==null?'已移除':typeof x==='object'?x.text:typeof x==='number'?(x?'已完成':'待辦'):String(x)
@@ -190,7 +231,7 @@ function ledgerComparison(key,c){
    rows.set('借還草稿',x.draft?[x.draft.name||x.people[x.draft.id]?.name||'未選朋友',x.draft.type==='lend'?'借出':'收款',x.draft.sum||'0'].join(' · '):'沒有')
    for(const k of ['planDraft','splitDraft'])rows.set(k==='planDraft'?'訂閱草稿':'代付草稿',x[k]?[...x[k].names,...Object.values(x[k].values)].filter(Boolean).join(' · '):'沒有')
   }else{
-   const labels={order:'常用功能',quick:'捷徑',recent:'最近使用',accent:'主題色',theme:'外觀',typeScale:'文字大小',privateDisplay:'展示遮罩',displaySystem:'展示跟隨系統',iconsOnly:'只顯示圖示',awake:'常亮',still:'減少動態',remind:'訂閱提醒',completed:'已完成備忘'}
+   const labels={quick4:'完整捷徑順序',order4:'完整常用功能順序',recent4:'全部最近使用',order:'常用功能',quick:'捷徑',recent:'最近使用',accent:'主題色',theme:'外觀',typeScale:'文字大小',privateDisplay:'展示遮罩',displaySystem:'展示跟隨系統',iconsOnly:'只顯示圖示',awake:'常亮',still:'減少動態',remind:'訂閱提醒',completed:'已完成備忘'}
    for(const [k,v] of Object.entries(x)){
     const value=Array.isArray(v)?v.map(i=>shortcuts[i]?.[0]).join('、'):typeof v==='boolean'?(v?'開':'關'):({light:'淺色',dark:'深色',system:'跟隨系統'}[v]||String(v))
     rows.set(labels[k]||k,value)

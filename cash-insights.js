@@ -98,6 +98,6 @@ function cashSummary(){
  return '<h2>結餘變化</h2><div class="picks">'+[-1,...db.boxes.keys()].map(j=>btn('analysisBox:'+j,j<0?'全部保管箱':name(j),index===j?'primary':'secondary')).join('')+'</div>'+buttons(['本週','本月','今年'],period,'period')+
   '<small>對比 '+date(t)+' 日終</small><strong class="big">'+comparison+'</strong>'+details+
   '<h2>面額變化</h2>'+(valid?denominations||'<small>未有變化</small>':'<small>未有完整期初庫存</small>')+
-  '</section><section><h2>結餘歷史'+btn('table',table?'睇圖表':'睇圖示格','link')+'</h2>'+
+  '</section><section><h2>結餘歷史'+btn('table',table?'走勢圖':'明細表','link')+'</h2>'+
   (table?rows.map(r=>line(time(r.t),money(r.v))).join(''):balancePlot(rows,'overview'))
 }

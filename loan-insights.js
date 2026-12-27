@@ -2,12 +2,31 @@
 // separately and never contribute to the balance of a loan or a cash box.
 let peopleFilter=0,peopleQuery='',entryFilter=0,entryMonth='',analysisEnd='',insightMode=0
 const selectedLoanMonths=new Map()
+let entryLimit=40,personLimit=40
 const loanFilter=(cmd,options,index)=>'<div class="loanFilters" role="group" aria-label="篩選">'+options.map((title,i)=>'<button aria-pressed="'+(index===i)+'" data-act="'+cmd+':'+i+'">'+title+'</button>').join('')+'</div>'
 const loanTabs=()=>buttons(['總覽','人物','紀錄','分析'],loanTab,'loantab').replace('class="tabs"','class="tabs loanTabs"')
 const loanResume=()=>L().draft?btn('resumeLoan','繼續借還款草稿','line'):''
 function loanActions(){
- return '<div class="flex loanActions">'+btn('lend','借出','primary red')+btn('receive','收款','primary green')+'</div>'+
-  line('聚餐夾錢','平均分配','split')+line('訂閱管理',L().plans.length+' 項','plans')
+ const actions=[['lend','借出','hand-coins','move'],['receive','收款','coins','in'],['split','夾錢','splitBill','audit'],['plans','訂閱','repeat','amber']]
+ return '<div class="ops actionLine">'+actions.map(([key,title,icon,tone])=>`<button data-act="${key}" style="--tone:var(--${tone})"><i>${mark31(icon)}</i>${title}</button>`).join('')+'</div>'
+}
+function loanLead(events,due,label,caption){
+ let lent=0,paid=0
+ for(const e of events){if(e.type==='lend')lent+=e.amount;else paid+=e.amount}
+ const percent=lent?Math.min(100,100*paid/lent):0
+ return `<div class="ledgerHead loanHead"><div class="flex"><b>${label}</b><span>${caption}</span></div>
+ ${loanValue(due)}
+ <div class="paidTrack"><i style="width:${percent}%"></i></div>
+ <div class="loanPosition"><span>借出 ${money(lent)}</span><span>已收 ${money(paid)}${lent?' · '+(+percent.toFixed(1))+'%':''}</span></div></div>`
+}
+let personOrder=0
+function borrower({p,id,due,open,latest,earliest}){
+ const nick=[p.nickname,p.nick].find(x=>typeof x==='string'&&x.trim()&&x!==p.name)
+ const title=personName(id)+(nick?' · '+esc(nick):'')
+ const badge=esc(Array.from(nick||p.name).slice(0,1).join(''))
+ const dateHint=open?'最早 '+date(earliest):latest?'最近 '+date(latest):'未有往來'
+ return btn('person:'+id,`<i aria-hidden="true" style="--hue:${palettes[id%palettes.length]}">${badge}</i>
+  <span>${title}<small>${open?open+' 筆未清':'沒有欠款'} · ${dateHint}</small></span><b>${money(due)}</b>${I('chevron-right')}`,'borrower')
 }
 function loanValue(v){return '<strong class="big"><span>HK$</span> '+money(v).slice(4)+'</strong>'}
 function debtShares(){
@@ -22,42 +41,48 @@ function debtShares(){
 }
 function peopleRows(){
  const query=peopleQuery.trim().toLocaleLowerCase()
- const rows=peopleForLoans(true).filter(i=>{
-  if(query&&![L().people[i].name,L().people[i].nickname,L().people[i].nick].some(v=>typeof v==="string"&&v.toLocaleLowerCase().includes(query)))return false
-  return !peopleFilter||(peopleFilter===1?remaining(i)>0:remaining(i)===0)
+ const rows=loanPositions().filter(({p,due})=>{
+  if(!matchesPerson(p,query))return false
+  return !peopleFilter||(peopleFilter===1?due>0:due===0)
  })
- return rows.map(i=>{
-  const open=debts(i).filter(debt).length
-  const recent=L().events.reduce((t,e)=>e.person===i?Math.max(t,e.at):t,0)
-  const p=L().people[i],base=p.name.split(/[（(]/)[0].trim()
-  const nick=[p.nickname,p.nick,p.name.match(/[（(]([^）)]+)[）)]/)?.[1]].find(v=>typeof v==='string'&&v.trim())
-  const similar=L().people.some((x,j)=>j!==i&&x.name[0]===p.name[0])
-  const title=nick?esc(nick)+' · '+esc(base):personName(i)
-  const badge=Array.from(nick||p.name).slice(0,similar?2:1).join('')
-  return line('<i class="initial31" aria-hidden="true">'+esc(badge)+'</i>'+title+'<small>'+(open?open+' 筆未清':'沒有欠款')+' · '+(recent?'最近 '+date(recent):'未有往來')+'</small>',money(remaining(i)),'person:'+i)
- }).join('')||'<p class="info">'+(L().people.length?'找不到相符人物，試試其他姓名或篩選。':'新增借出、夾錢或訂閱後，朋友會顯示在這裡。')+'</p>'
+ rows.sort((a,b)=>personOrder?b.due-a.due||b.latest-a.latest:b.latest-a.latest)
+ return rows.map(borrower).join('')||'<p class="emptyLabel">'+(L().people.length?'找不到相符人物，請試試其他姓名或篩選條件。':'新增借出、夾錢或訂閱後，朋友會顯示在這裡。')+'</p>'
 }
 function peopleView(){
  const search='<input type="search" autocomplete="off" aria-label="搜尋借還人物" id="peopleQuery" placeholder="搜尋姓名或暱稱" value="'+esc(peopleQuery)+'">'
- return '<section><h2>往來人物<small>'+L().people.length+' 人</small></h2>'+search+loanFilter('peopleFilter',['全部','尚欠','沒有欠款'],peopleFilter)+'<div id="peopleRows">'+peopleRows()+'</div></section>'+
-  '<section><h2>尚未收回</h2>'+loanValue(outstanding())+loanActions()+'</section>'
+ return '<section><h2>往來人物 · '+L().people.length+btn('personOrder',mark31('swap')+(personOrder?'待收金額':'最近往來'),'link')+'</h2>'+search+loanFilter('peopleFilter',['全部','尚欠','沒有欠款'],peopleFilter)+'<div id="peopleRows">'+peopleRows()+'</div></section>'+
+  '<section>'+loanLead(L().events,outstanding(),'借出待收',listPeople().length+' 人未清')+loanActions()+'</section>'
 }
 document.addEventListener('input',e=>{
- if(e.target.id==='peopleQuery'){peopleQuery=e.target.value;$('#peopleRows').innerHTML=peopleRows();visualGroups($('#peopleRows'))}
+ if(e.target.id==='peopleQuery'){peopleQuery=e.target.value;$('#peopleRows').innerHTML=peopleRows()}
 })
-function loanEventRows(events){
- const indices=new Map(L().events.map((e,i)=>[e,i]))
- return [...events].sort((a,b)=>b.at-a.at).map(e=>{
+document.addEventListener('session-locked',()=>{
+ personOrder=peopleFilter=entryFilter=insightMode=0
+ peopleQuery=entryMonth=analysisEnd=''
+ entryLimit=personLimit=40
+ selectedLoanMonths.clear()
+})
+function loanEventRows(events,limit=events.length,action=''){
+ const sorted=[...events].sort((a,b)=>b.at-a.at)
+ const visible=sorted.slice(0,limit)
+ const indices=new Map(visible.map(e=>[e,-1]))
+ let missing=indices.size
+ for(const [index,e] of L().events.entries()){
+  if(!missing)break
+  if(indices.has(e)){indices.set(e,index);missing--}
+ }
+ const rows=visible.map(e=>{
   const out=e.type==='lend'
   return line(personName(e.person)+' · '+esc(e.title)+'<small>'+time(e.at)+' · '+(out?'借出':'收回')+'</small>',
    '<span style="color:var(--'+(out?'out':'in')+')">'+(out?'− ':'+ ')+money(e.amount)+'</span>','loanEntry:'+indices.get(e))
  }).join('')
+ const extra=events.length-visible.length
+ return rows+(extra&&action?btn(action,'更多紀錄 · 還有 '+extra+' 筆','line link'):'')
 }
 function entriesView(){
- const byDate=[...L().events].sort((a,b)=>b.at-a.at)
- const items=byDate.filter(e=>(!entryMonth||monthKey(e.at)===entryMonth)&&(!entryFilter||e.type===(entryFilter===1?'lend':'receive')))
+ const items=L().events.filter(e=>(!entryMonth||monthKey(e.at)===entryMonth)&&(!entryFilter||e.type===(entryFilter===1?'lend':'receive')))
  const month=btn('entryMonths',(entryMonth||'所有月份')+I('chevron-right'),'link')
- const rows=items.length?loanEventRows(items):'<p class="info">這個範圍暫無往來紀錄。</p>'
+ const rows=items.length?loanEventRows(items,entryLimit,'moreEntries'):'<p class="info">這個範圍暫無往來紀錄。</p>'
  return '<section><h2>往來紀錄'+month+'</h2>'+loanFilter('entryFilter',['全部','借出','收回'],entryFilter)+
   '<small>'+items.length+' 筆</small>'+rows+'</section><section><h2>篩選合計</h2>'+loanSummary(items)+loanActions()+'</section>'
 }
@@ -175,30 +200,52 @@ function analysisView(){
  return '<section>'+window+headline+options+main+'</section><section>'+compare+total+debtShares().replace('尚欠分布','目前尚欠分布')+'<h2>本月訂閱尚欠</h2>'+(fees||'<small>本月沒有生效中的訂閱。</small>')+loanActions()+'</section>'
 }
 function loans(){
- const overview=()=>'<section class="hero"><small>尚未收回</small>'+loanValue(outstanding())+recovery(L().events)+loanActions()+(L().events.length?'<h2>近半年尚欠走勢</h2>'+balancePlot(loanPeriod(L().events,monthKey()).points,'loans'):'')+'</section><section>'+monthlyFlow(L().events)+debtShares()+'<h2>最近往來</h2>'+(loanEventRows(L().events.slice(0,5))||'<small>暫無紀錄</small>')+'</section>'
- return loanResume()+loanTabs()+'<div class="columns loanBody">'+[overview,peopleView,entriesView,analysisView][loanTab]()+'</div>'
+ function overview(){
+  const rows=loanPositions().filter(x=>x.due>0).sort((a,b)=>b.due-a.due||b.latest-a.latest)
+  const people=rows.slice(0,5).map(borrower).join('')||'<p class="emptyLabel">目前沒有未清借款</p>'
+  const events=L().events
+  const chart=events.length?'<h2>近半年待收走勢</h2>'+balancePlot(loanPeriod(events,monthKey()).points,'loans'):''
+  return `<section>${loanLead(events,outstanding(),'借出待收',rows.length+' 人未清')}${loanActions()}
+   <h2>待收對象${btn('financeLoans','全部 '+rows.length+' 人'+I('chevron-right'),'link')}</h2>${people}
+   </section><section><h2>最近往來${btn('loantab:2','全部紀錄'+I('chevron-right'),'link')}</h2>
+   ${loanEventRows(events.slice(0,4))||'<p class="emptyLabel">暫無往來紀錄</p>'}
+   ${events.length?monthlyFlow(events):''}${chart}</section>`
+ }
+ return loanTabs()+loanResume()+'<div class="columns loanBody">'+[overview,peopleView,entriesView,analysisView][loanTab]()+'</div>'
 }
 function personPage(){
  const events=L().events.filter(x=>x.person===person)
- const steps=debts(person).map(x=>{
+ const payments=new Map(),index=new Map()
+ L().events.forEach((e,i)=>{
+  if(e.person!==person)return
+  index.set(e,i)
+  for(const p of e.parts||[]){
+   if(!payments.has(p.id))payments.set(p.id,[])
+   payments.get(p.id).push({i,at:e.at,amount:p.amount})
+  }
+ })
+ const open=debts(person).filter(debt)
+ const steps=open.map(x=>{
   const pct=100*x.paid/x.amount
-  const parts=events.flatMap(y=>(y.parts||[]).filter(p=>p.id===x.id).map(p=>line(time(y.at),money(p.amount),'loanEntry:'+L().events.indexOf(y)))).join('')
-  const row=line(esc(x.title)+'<small>'+time(x.at)+' · 原額 '+money(x.amount)+'</small>',debt(x)?money(debt(x)):'已清','loanEntry:'+L().events.indexOf(x))
-  return '<div class="progressLoan">'+row+track(pct)+'<small>已還 '+pct.toFixed(1)+'%</small>'+parts+'</div>'
+  const parts=(payments.get(x.id)||[]).map(p=>line(time(p.at),money(p.amount),'loanEntry:'+p.i)).join('')
+  const row=line(esc(x.title)+'<small>'+time(x.at)+' · 原額 '+money(x.amount)+'</small>',money(debt(x)),'loanEntry:'+index.get(x))
+  return '<div class="progressLoan">'+row+track(pct)+'<div class="flex"><small>已還 '+pct.toFixed(1)+'%</small>'+btn('repayEntry:'+index.get(x),'收這一筆','link')+'</div>'+parts+'</div>'
  }).join('')
- const actions='<div class="flex">'+btn('lend:'+person,'新增借出','primary red')+btn('receive:'+person,'收款','primary green')+'</div>'
+ const actions='<div class="flex personOps">'+btn('lend:'+person,'新增借出','secondary')+(open.length?btn('receive:'+person,'收款','primary'):'')+'</div>'
  const plans=L().plans.map((p,i)=>p.person===person?line(esc(p.title),money(cumulativeDue(p)),'subscription:'+i):'').join('')
- return '<div class="columns loanBody"><section><h2>'+personName(person)+'</h2><small>尚欠</small>'+loanValue(remaining(person))+recovery(events)+actions+
-  '<h2>逐筆還款進度</h2>'+(steps||'<small>未有借出紀錄。</small>')+'</section><section>'+monthlyFlow(events)+'<h2>往來時間線</h2>'+(loanEventRows(events)||'<small>沒有往來紀錄。</small>')+(plans?'<h2>每月訂閱尚欠</h2>'+plans:'')+'</section></div>'
+ return '<div class="columns loanBody"><section>'+loanLead(events,remaining(person),personName(person),'借出待收')+actions+
+  '<h2>未清明細<small>'+open.length+' 筆</small></h2>'+(steps||'<p class="emptyLabel">此人目前沒有未清借款。</p>')+(plans?'<h2>訂閱待收</h2>'+plans:'')+
+  '</section><section><h2>全部往來</h2>'+(loanEventRows(events,personLimit,'morePerson')||'<small>沒有往來紀錄。</small>')+(events.length?monthlyFlow(events):'')+'</section></div>'
 }
 function setLoanFilter(type,i){
  const active=type==='peopleFilter'?peopleFilter:type==='entryFilter'?entryFilter:insightMode
  if(active===i)return
  if(type==='peopleFilter')peopleFilter=i
- else if(type==='entryFilter')entryFilter=i
+ else if(type==='entryFilter'){entryFilter=i;entryLimit=40}
  else insightMode=i
  const focus=document.activeElement?.closest('.loanFilters')
  render()
+ revealSelection($('#peopleRows')||$('.loanBody'),i-active)
  if(focus)document.querySelector('[data-act="'+type+':'+i+'"]')?.focus({preventScroll:true})
 }
 function moveLoanWindow(i){

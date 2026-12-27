@@ -26,12 +26,7 @@ function periodStep(i){
 }
 document.addEventListener('input',e=>{if(['members','price'].includes(e.target.id)&&$('#picked'))friendPicker()})
 document.addEventListener('keydown',e=>{if(e.target.id==='members'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();chooseFriend(val('members'))}})
-function recovery(events){
- const lent=events.filter(x=>x.type==='lend').reduce((s,x)=>s+x.amount,0)
- const paid=events.filter(x=>x.type==='receive').reduce((s,x)=>s+x.amount,0)
- const pct=lent?100*paid/lent:0
- return '<div class="recovery"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" stroke="var(--soft)"/><circle cx="50" cy="50" r="43" pathLength="100" stroke="var(--in)" stroke-dasharray="'+pct+' 100" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle">'+(lent?+pct.toFixed(1)+'%':'—')+'</text></svg><div><small>累計借出</small><b>'+money(lent)+'</b><small>已收回</small><b style="color:var(--in)">'+money(paid)+'</b></div></div>'
-}
+
 function saveGroup(){
  if(!['plan','split'].includes(layer)||!$('#members'))return
  const values=Object.fromEntries([...dlg.querySelectorAll('input')].map(e=>[e.id,e.value]))
@@ -53,22 +48,55 @@ function reminderDate(plan,month=monthKey()){
  const last=new Date(Date.UTC(+month.slice(0,4),+month.slice(-2),0)).getUTCDate()
  return month+'-'+String(Math.min(plan.due,last)).padStart(2,'0')
 }
+let planFilter=0
+function firstUnpaidMonth(p){
+ // Only previously billed months can appear as arrears. Payments can span months.
+ const paid=new Map()
+ for(const x of p.payments)paid.set(x.month,(paid.get(x.month)||0)+x.amount)
+ const until=monthNumber(p.until&&p.until<monthKey()?p.until:monthKey())
+ for(let j=monthNumber(p.from);j<=until;j++){
+  const month=monthFromNumber(j)
+  if(subscriptionRate(p,month)>(paid.get(month)||0))return month
+ }
+}
 function planList(){
- const groups=new Map()
+ const owed=L().plans.reduce((n,p)=>n+cumulativeDue(p),0)
+ const open=new Set(L().plans.filter(p=>cumulativeDue(p)>0).map(p=>p.person)).size
+ planFilter=0
+ if(!L().plans.length)return '<p class="emptyLabel">新增訂閱後，可逐位核對月費、收款與預繳月份。</p>'
+ return `<div class="ledgerHead planHead"><div class="flex"><b>截至本月待收</b><span>${open} 人未清</span></div>${loanValue(owed)}</div>
+ <input id="planFind" type="search" placeholder="搜尋服務或姓名" aria-label="搜尋服務或姓名">
+ <div class="scopeFilters">${['全部','待收','已結清'].map((l,i)=>'<button data-act="filterPlan:'+i+'" aria-pressed="'+(i===0)+'">'+l+'</button>').join('')}</div>
+ <div id="services">${serviceRows('')}</div>`
+}
+function serviceRows(term){
+ const groups=new Map(),needle=term.toLocaleLowerCase().trim(),month=monthKey()
  L().plans.forEach((p,i)=>{
-  const title=p.title.trim()
+  const title=p.title.trim(),due=cumulativeDue(p)
+  if(needle&&!(title+' '+L().people[p.person].name).toLocaleLowerCase().includes(needle))return
+  if(planFilter===1&&!due||planFilter===2&&(due>0||p.from>month))return
   if(!groups.has(title))groups.set(title,[])
-  groups.get(title).push({p,i})
+  groups.get(title).push({p,i,due})
  })
- if(!groups.size)return '<p class="info">新增訂閱後，可以逐個朋友核對應收、實收同預繳月份。</p>'
- return '<small>截至本月累計尚欠，已包括過往短付。</small>'+[...groups].map(([title,group])=>{
-  const due=group.reduce((s,{p})=>s+cumulativeDue(p),0)
-  return '<h2>'+esc(title)+'<small>'+group.length+' 人</small></h2>'+line('累計尚欠',money(due))+btn('addMembers:'+group[0].i,'＋ 加入朋友','link')+group.map(({p,i})=>{
-   const hint=p.until&&p.until<monthKey()?p.until+' 已結束':p.from>monthKey()?'由 '+p.from+' 開始':planDue(p,monthKey())>0?'提醒 '+reminderDate(p):'本月已清'
-   return line(personName(p.person)+'<small>'+hint+' · 每月 '+money(subscriptionRate(p,monthKey())||p.rate)+'</small>',money(cumulativeDue(p)),'subscription:'+i)
-  }).join('')
+ if(!groups.size)return '<p class="emptyLabel">沒有符合條件的訂閱</p>'
+ return [...groups].map(([title,group])=>{
+  const amount=group.reduce((n,row)=>n+row.due,0)
+  return '<section><h2>'+esc(title)+btn('addMembers:'+group[0].i,I('plus')+'加入朋友','link')+'</h2><small>'+group.length+' 人 · 列表待收 '+money(amount)+'</small>'+group.map(({p,i,due})=>{
+   const arrears=due>Math.max(0,planDue(p,month))
+   const hint=arrears?'最早未收 '+firstUnpaidMonth(p):p.until&&p.until<month?'已結束':p.from>month?p.from+' 開始':due?'提醒 '+reminderDate(p):'本月已清'
+   return line(personName(p.person)+'<small>'+hint+' · 每月 '+money(subscriptionRate(p,month)||p.rate)+'</small>',due?money(due):p.from>month?'未生效':'已結清','subscription:'+i)
+  }).join('')+'</section>'
  }).join('')
 }
+function filterPlans(i){
+ if(!$('#services'))return
+ const dir=i-planFilter
+ planFilter=i
+ dlg.querySelectorAll('.scopeFilters button').forEach((el,j)=>el.setAttribute('aria-pressed',j===i))
+ $('#services').innerHTML=serviceRows($('#planFind').value)
+ if(dir)revealSelection($('#services'),dir)
+}
+document.addEventListener('input',e=>{if(e.target.id==='planFind')filterPlans(planFilter)})
 function planDetail(i){
  const p=L().plans[i],month=selectedMonth(),due=planDue(p,month),rate=subscriptionRate(p,month),active=rate>0
  const paid=p.payments.filter(x=>x.month===month&&!x.waive).reduce((s,x)=>s+x.amount,0)
@@ -77,7 +105,9 @@ function planDetail(i){
  const detail=active?line('應收',money(rate))+line('實收','<span class="success">'+money(paid)+'</span>')+(waived?line('已豁免',money(waived)):'')+line('所選月份尚欠',money(due))+track((rate-due)/rate*100):p.until&&month>p.until?'<p class="info">訂閱已於 '+esc(p.until)+' 結束</p>':'<p class="info">未到開始月份 '+esc(p.from)+'</p>'
  const history=p.payments.map((x,j)=>line(esc(x.month)+' '+(x.waive?'豁免':'實收')+'<small>'+time(x.at)+'</small>',money(x.amount),'fixFee:'+i+'-'+j)).join('')
  const changes=(p.changes||[]).map(x=>line(esc(x.month)+' 更正'+(x.waive?'豁免':'收款')+'<small>'+time(x.at)+'</small>',money(x.before)+' → '+money(x.after))).join('')
- return prev+monthStrip(i,p,month)+detail+line('截至本月累計尚欠',money(cumulativeDue(p)))+(active?field('fee','收款 HK$（多付抵扣往後月份）').replace('<input','<input inputmode="decimal"'):'')+errorSlot+btn('planSettings:'+i,'管理月費及提醒','link')+'<h2>收款紀錄</h2>'+(history||'<small>未有收款</small>')+(changes?'<h2>更正紀錄</h2>'+changes:'')
+ const first=cumulativeDue(p)>0?firstUnpaidMonth(p):null
+ const jump=first&&first!==month?btn('firstDue:'+i,'前往最早未收月份 · '+first+I('chevron-right'),'link dueJump'):''
+ return prev+monthStrip(i,p,month)+jump+detail+line('截至本月累計尚欠',money(cumulativeDue(p)))+(active?field('fee','收款 HK$（多付抵扣往後月份）').replace('<input','<input inputmode="decimal"'):'')+errorSlot+btn('planSettings:'+i,'管理月費及提醒','link')+'<h2>收款紀錄</h2>'+(history||'<small>未有收款</small>')+(changes?'<h2>更正紀錄</h2>'+changes:'')
 }
 function feeCorrection(arg,value){
  const [i,j]=arg.split('-').map(Number),p=L().plans[i],x=p.payments[j]
@@ -100,12 +130,18 @@ function reviewCorrection(arg){
  sheet('核對訂閱更正',line(esc(p.title),personName(p.person))+line(x.month+(x.waive?' 豁免':' 實收'),money(before)+' → '+money(n))+line('該月尚欠',money(planDue(p,x.month)))+errorSlot,btn('revise','返回','secondary')+btn('saveLoan','確認更正','primary'))
 }
 
+function matchesPerson(p,query){
+ return !query||[p.name,p.nickname,p.nick].some(v=>typeof v==='string'&&v.toLocaleLowerCase().includes(query))
+}
+function targetsForLoans(out,query=''){
+ return loanPositions().filter(x=>(out||x.due>0)&&matchesPerson(x.p,query)).sort((a,b)=>b.latest-a.latest)
+}
 function peopleForLoans(out){
- return [...new Set([...L().events.map(e=>e.person),...L().people.map((_,i)=>i)])].filter(i=>out||remaining(i)>0)
+ return targetsForLoans(out).map(x=>x.id)
 }
 function loanFriends(out,query=''){
  const filter=query.trim().toLocaleLowerCase()
- const list=peopleForLoans(out).filter(i=>L().people[i].name.toLocaleLowerCase().includes(filter))
+ const list=targetsForLoans(out,filter).map(x=>x.id)
  if(!list.length)return '<small>'+(filter?'未有相符朋友':out?'輸入姓名即可新增朋友。':'目前未有待收款項。')+'</small>'
  const selected=list.includes(form.id)&&!filter
  const ids=selected?[form.id,...list.filter(i=>i!==form.id)].slice(0,3):list.slice(0,3)
@@ -119,7 +155,7 @@ function allLoanFriends(){
 }
 function searchLoanFriends(){
  const q=val('friendSearch').toLocaleLowerCase()
- $('#friendResults').innerHTML=peopleForLoans(form.type==='lend').filter(i=>L().people[i].name.toLocaleLowerCase().includes(q)).map(i=>line(personName(i),money(remaining(i)),'choose:'+i)).join('')||'<small>找不到相符朋友</small>'
+ $('#friendResults').innerHTML=targetsForLoans(form.type==='lend',q).map(({id,due})=>line(personName(id),money(due),'choose:'+id)).join('')||'<small>找不到相符朋友</small>'
 }
 function allocated(){
  return debts(form.id).filter(x=>form.ids.includes(x.id)).reduce((s,x)=>s+debt(x),0)

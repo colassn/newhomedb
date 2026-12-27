@@ -10,103 +10,17 @@ function noteArt(i){
  <path fill="none" stroke="#fff" opacity=".48" stroke-width="6" d="M112 0V108" stroke-dasharray="11 6"/>
  <g fill="${ink}"><text x="15" y="24" font-size="10" font-weight="700" letter-spacing="1.5">HKD</text><text x="14" y="78" font-weight="720" letter-spacing="-2" font-size="${i?47:39}">${hkd[i]/100}</text></g></g></svg>`
 }
-let handLoan=false,handPerson=0,handBox
-function whiteHome(){
- const loan=handLoan&&L().people.length>0
- const b=db.boxes[handBox]?handBox:db.last
- const id=L().people[handPerson]?handPerson:0
- const recent=[...new Set([...L().events.map(x=>x.person),...L().people.map((_,i)=>i)])].slice(0,3)
- const pick=btn('handPick',(loan?I('users-round'):boxIcon(b))+(loan?personName(id):name(b))+' ﹀','who')
- const v=loan?remaining(id):total()
- const quick=loan?recent.map(i=>btn('handWho:'+i,personName(i),i===id?'chosen':'')).join(''):[2,3,4].map(i=>'<button aria-label="收入 '+labelOf(i)+'一張" data-act="bill:'+i+'">'+noteArt(i)+'</button>').join('')
- const tools=loan?[[ 'lend:'+id,'arrow-up-right','借出','out'],['receive:'+id,'arrow-down-left','收款','in'],['plans','repeat','訂閱','audit'],['split','users-round','代付','move']]:[['op:0','arrow-down-left','收入','in'],['op:1','arrow-up-right','支出','out'],['op:2','list-checks','盤點','audit'],['op:3','swap','轉移','move']]
- const actionBar='<div class="ops homeOps31">'+tools.map(([key,glyph,title,tone])=>'<button data-act="'+key+'" style="--tone:var(--'+tone+')"><i>'+mark31(glyph)+'</i>'+title+'</button>').join('')+'</div>'
- const toggles=buttons(['現金','借還'],+loan,'hand')
- const overview=loan?pick+loanValue(v)+'<small>尚欠 · '+debts(id).filter(debt).length+' 筆未清</small>':trend32()
- const draftLink=db.draft&&!loan?btn('resume','繼續點算草稿 · '+name(db.draft.src),'link'):loan&&L().draft?btn('resumeLoan','繼續借還草稿','link'):''
- const fast='<h2 class="quick31">'+(loan?'最近往來':'快速點算')+btn('handPick',loan?'選擇人物':name(b)+I('chevron-right'),'link')+'</h2><div class="bills">'+quick+'</div><div class="quickFoot31"><small>'+(loan?'揀選人物後再借出或收款':'點紙幣開始收入')+'</small>'+btn(loan?'page:2':'inventory',loan?'全部人物 ›':'庫存 ›','link')+'</div>'
- const display=btn('open:display',I('monitor')+'<span>展示模式<small>'+(pref().privateDisplay?'遮罩已開':'顯示私人資料')+'</small></span>','display31')
- return '<div class="columns white home32"><section><div class="head32">'+(loan?'': '<b>全部現金</b>')+display+'</div>'+overview+draftLink+
- '<div class="tool32">'+toggles+(loan?'':btn('handPick',boxIcon(b)+name(b)+I('chevron-right'),'link'))+'</div>'+actionBar+
- '<h2>待收款項</h2>'+receivables32()+'</section>'+
- '<section><h2>我的保管箱'+btn('inventory','查看庫存 ›','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div>'+fast+'</section>'+
- '<section><h2>今日待辦</h2>'+todo()+'<h2>尚未收回</h2>'+unpaid()+reminders()+btn('open:weather','<span class="weather">'+weatherText+'</span>','link')+'</section>'+
- '<section><h2>我的捷徑'+btn('open:layout','編輯','link')+'</h2>'+tiles(pref().quick)+'<h2>常用功能'+btn('open:library','全部功能 '+I('chevron-right'),'link')+'</h2>'+tiles(pref().order)+(pref().recent?.length?'<h2>最近使用</h2>'+tiles(pref().recent):'')+'<h2>最近現金操作</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')+'</section></div>'
-}
-const pathsWhite={search:'M17 17l5 5M18 10a8 8 0 1 0-16 0 8 8 0 1 0 16 0',back:'M16 4l-8 8 8 8'}
+let handBox
 function whiteHeader(){
- const icon=k=>'<svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" fill="none"><path d="'+pathsWhite[k]+'"/></svg>'
- if(sub==='display')return '<header class="hubHeader"><button aria-label="退出展示" data-act="exit">'+icon('back')+'退出</button><h1>展示模式</h1>'+(hidden?'<span></span>':btn('settings',I('settings-2')).replace('<button','<button aria-label="設定"'))+'</header>'
- return '<header><button aria-label="'+(sub?'返回':'搜尋')+'" data-act="'+(sub?'back':'open:search')+'">'+icon(sub?'back':'search')+'</button><h1>'+esc(sub?secondary[sub]:pages[page])+'</h1>'+(sub==='settings'||maskedDisplay()?'<span></span>':'<button aria-label="設定" data-act="settings">'+I('settings-2')+'</button>')+'</header>'+(!sub?'<div class="flex sync312"><small>'+date(now())+'</small>'+btn('refresh312',mark31('sync')+'更新資料','link')+btn('pending',syncLabel(),'link')+'</div>':'')
+ if(!sub)return primaryHeader()
+ const backIcon='<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" fill="none"><path d="M16 4l-8 8 8 8"/></svg>'
+if(sub==='display')return displayHeader(backIcon)
+ return '<header><button aria-label="返回" data-act="back">'+backIcon+'</button><h1>'+esc(secondary[sub])+'</h1>'+
+  (sub==='settings'?'<span></span>':'<button aria-label="設定" data-act="settings">'+I('settings-2')+'</button>')+'</header>'
 }
-const fanKeys=['op:0','op:1','note','lend','receive']
-let finger=null,fanIndex=-1
-function quick(){
- if(maskedDisplay()||!db||guestMode())return
- if($('#fan'))return fold()
- const plus=$('nav .add')||$('[data-act=quick]'),r=plus.getBoundingClientRect(),x=innerWidth/2,y=sub?innerHeight-50:r.y+r.height/2
- const w=Math.min(innerWidth,470),h=Math.min(y-55,Math.max(162,w*.48))
- const fan=document.createElement('div');fan.id='fan'
- fan.innerHTML=fanKeys.map((k,i)=>'<button data-fan="'+i+'" style="--tone:'+['var(--in)','var(--out)','#885600','var(--out)','var(--in)'][i]+'"><i>'+I(['banknote','coins','notebook-pen','arrow-up-right','arrow-down-left'][i])+'</i>'+['收入','支出','備忘','借出','收款'][i]+'</button>').join('')
- document.body.append(fan);$('.screen').inert=true;syncHistory()
- plus.setAttribute('aria-expanded','true');plus.setAttribute('aria-label','收起快捷操作')
- fanIndex=-1
- Array.from(fan.children).forEach((el,i)=>{
- const dx=w*[-.393,-.202,0,.202,.393][i],dy=-h*[.54,.91,1.06,.91,.54][i]
- el.style.left=x+dx+'px';el.style.top=y+dy+'px'
- if(!reduced.matches)fanMotion(el,dx,dy,i)
- })
-}
-function fold(i=-1){
- const el=document.querySelector('#fan');if(!el)return
- el.removeAttribute('id');el.classList.add('fading');el.inert=true
- for(const b of el.children)if(b.flight){b.flight.playbackRate=-2;b.flight.play()}
- setTimeout(()=>el.remove(),reduced.matches?0:185)
- $('.screen').inert=false
- const plus=$('nav .add')||$('[data-act=quick]');plus.setAttribute('aria-expanded','false');plus.setAttribute('aria-label','快捷操作');plus.focus({preventScroll:true})
- if(i>=0)act(fanKeys[i]);syncHistory();document.dispatchEvent(new Event('transition-ready'))
-}
-function aimWhite(i){fanIndex=i;Array.from($('#fan').children).forEach((b,j)=>b.classList.toggle('aim',j===i))}
-document.addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0)return
- const a=e.target.closest('nav .add')
- if(a){e.stopImmediatePropagation();finger={x:e.clientX,y:e.clientY,open:!!$('#fan')};a.setPointerCapture(e.pointerId);if(!finger.open)quick()}
- else if($('#fan'))e.stopImmediatePropagation()
-},true)
-document.addEventListener('pointermove',e=>{
- if(!finger||!$('#fan'))return
- if(Math.hypot(e.clientX-finger.x,e.clientY-finger.y)>9)finger.drag=true
- if(finger.drag)aimWhite(Array.from($('#fan').children).findIndex(b=>Math.hypot(parseFloat(b.style.left)-e.clientX,parseFloat(b.style.top)-e.clientY-6)<38))
-},true)
-document.addEventListener('pointerup',()=>{
- if(!finger)return
- if(finger.drag)fold(fanIndex);else if(finger.open)fold()
- finger=null
-},true)
-for(const k of ['resize','blur','pointercancel'])window.addEventListener(k,()=>{finger=null;fold()})
-document.addEventListener('click',e=>{
- if(e.target.closest('nav .add')){e.stopImmediatePropagation();if(!e.detail)quick();return}
- if($('#fan')){e.stopImmediatePropagation();fold(Number(e.target.closest('[data-fan]')?.dataset.fan??-1))}
-},true)
 document.addEventListener('keydown',e=>{
- if($('#fan')){
- if(e.key==='Escape')fold()
- else if(e.key==='Tab'||e.key.startsWith('Arrow')){const reverse=e.shiftKey||['ArrowLeft','ArrowUp'].includes(e.key);aimWhite(reverse?(fanIndex<1?4:fanIndex-1):(fanIndex+1)%5);$('#fan').children[fanIndex].focus()}
- else return
- e.preventDefault()
- }else if(e.key==='Escape'&&!dlg.open&&sub)backPage()
+ if(e.key==='Escape'&&!dlg.open&&sub)backPage()
 })
-function fanMotion(el,dx,dy,index){
- const origin=el.offsetHeight/2-el.querySelector('i').offsetHeight/2
- el.style.transformOrigin='50% calc(50% - '+origin+'px)'
- const frames=Array.from({length:25},(_,i)=>{
-  const t=i/24, p=i===24?1:1-Math.exp(-6.6*t)*(Math.cos(4.4*t)+1.5*Math.sin(4.4*t))
-  const x=-dx*(1-p)*(1+.42*p), y=(origin-dy)*(1-p)*(1-.24*p)
-  return {transform:'translate('+x+'px,'+y+'px) scale('+(.36+.64*p)+')',opacity:Math.min(1,p*1.72)}
- })
- const delay=index*13
- el.flight=el.animate(frames,{duration:285,delay,fill:'both',easing:'linear'})
-}
 let ledgerBox=-1,ledgerOp=-1,ledgerPeriod=0,datingCash=false
 function filterControls(){
  return '<div class="picks">'+[-1,...db.boxes.keys()].map(i=>btn('filterBox:'+i,i<0?'全部保管箱':name(i),ledgerBox===i?'primary':'secondary')).join('')+'</div>'+buttons(['全部',...cashOps],ledgerOp+1,'filterOp')+buttons(['不限時間','本週','本月','今年'],ledgerPeriod,'filterTime')
@@ -141,22 +55,28 @@ let rewind=false
 window.history.replaceState({level:0},'')
 function syncHistory(){
  if(rewind)return
- const depth=(page&&!guestMode()?1:0)+trail.length+(dlg.open||$('#fan')?1:0)+(activePad?.nested?1:0)
+ const depth=(page&&!guestMode()?1:0)+trail.length+(dlg.open?1:0)+(activePad?.nested?1:0)
  const from=window.history.state?.level||0
  if(from>depth){rewind=true;window.history.go(depth-from);return}
  for(let n=from+1;n<=depth;n++)window.history.pushState({level:n},'')
 }
-addEventListener('popstate',()=>{
+addEventListener('popstate',event=>{
+ // A new same-document tag URL also emits popstate, but it is a forward
+ // navigation. Reserve that history entry for the verified location view.
+ if(event.state==null&&location.hash.startsWith('#tag/')){
+  const depth=(page&&!guestMode()?1:0)+trail.length
+  history.replaceState({level:depth+1},'')
+  return
+ }
  if(rewind){rewind=false;syncHistory();return}
- if($('#fan'))fold()
- else if(dlg.open)dismiss()
+ if(dlg.open)dismiss()
  else if(sub)backPage()
  else if(page&&!guestMode())go(0)
  syncHistory()
 })
 let drag31
 document.addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button||!db||busy||dlg.open||$('#fan')||maskedDisplay())return
+ if(!e.isPrimary||e.button||!db||busy||dlg.open||maskedDisplay())return
  const row=e.target.closest('.memoRow')
  const mode=sub&&sub!=='display'&&e.clientX<=23?'back':row?'memo':!scrollY&&e.target.closest('.screen>header h1')?'pull':''
  if(mode)drag31={mode,x:e.clientX,y:e.clientY,el:row||$('.screen'),id:e.pointerId,t:e.timeStamp}

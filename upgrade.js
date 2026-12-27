@@ -30,11 +30,6 @@ function iconForm(b,i){
 function syncSymbol(){
  for(const el of dlg.querySelectorAll('[data-act^="symbol:"]'))el.setAttribute('aria-pressed',el.dataset.act==='symbol:'+$('#symbol').value)
 }
-function receivables32(){
- const fees=L().plans.map(p=>Math.max(0,cumulativeDue(p)))
- const row=(k,title,detail,value,icon,tone)=>line('<i class="mark32" style="--tone:var(--'+tone+')">'+mark31(icon)+'</i>'+title+'<small>'+detail+'</small>',money(value),k)
- return '<div class="due32">'+row('page:2','借出未收',listPeople().length+' 人尚未還款',outstanding(),'hand-coins','move')+row('plans','每月訂閱',fees.filter(Boolean).length+' 項待收',fees.reduce((a,b)=>a+b,0),'repeat','audit')+'</div>'
-}
 let trendPeriod32=0
 function trend32(){
  const old=period
@@ -48,17 +43,32 @@ function trend32(){
  return '<div class="trend32"><div class="balance">'+money(total()).replace('HK$','<span>HK$</span>')+'</div><div class="flex trendRow"><small style="color:var(--'+(enough&&diff?diff>0?'in':'out':'sub')+')">'+change+'</small>'+buttons(['週','月','年'],trendPeriod32,'trend32')+'</div>'+
  (points.length>2?balancePlot(points,'home'):'<div class="noTrend32">本'+label+'暫無結餘變動</div>')+'</div>'
 }
-function cashHeader32(all){
- const selected=handBox??db.last
- const bands=db.boxes.map((b,i)=>'<i style="background:'+palettes[b.color]+';width:'+(all?100*sum(b.q)/all:0)+'%"></i>').join('')
- const legend=db.boxes.map((b,i)=>btn('boxView:'+i,dot(b.color)+name(i),'legend32')).join('')
- return '<div class="hero cashHero32"><div class="flex"><b>全部現金</b>'+btn('tab:2',I('clock-3')+'紀錄','link')+'</div>'+loanValue(all)+
- '<div class="track">'+bands+'</div><div class="legends32">'+legend+'</div>'+btn('tab:3',comparison312()+I('chevron-right'),'link')+'</div>'+
- '<h2>選擇保管箱</h2>'+choose31(selected,'select32')
+function dailyCash(){
+ const result=[0,0],start=Math.floor((now()+28800000)/day)*day-28800000
+ for(const e of db.log){
+  if(e.at<start)break
+  if(e.op===0||e.op===1)result[e.op]+=Math.abs(sum(e.delta))
+ }
+ return result
 }
+function cashHeader32(all){
+ const [income,expense]=dailyCash()
+ const selected=handBox??db.last
+ const options=db.boxes.map((b,i)=>`<option value="${i}" ${selected===i?'selected':''}>${name(i)} · ${money(sum(b.q))}</option>`).join('')
+ return `<div class="ledgerHead cashHead">
+  <div class="flex"><b>全部現金</b>${btn('trendOverview',mark31('chart-no-axes-combined')+'走勢','link')}</div>
+  ${loanValue(all)}
+  <div class="ledgerPair"><div><small>今日收入</small><b>＋ ${money(income)}</b></div><div><small>今日支出</small><b>− ${money(expense)}</b></div></div>
+ </div>
+ <label class="cashSource">${boxIcon(selected)}<span>使用保管箱</span>
+ <select id="cashSource" aria-label="使用保管箱">${options}</select>${I('chevron-right')}</label>`
+}
+document.addEventListener('change',event=>{
+ if(event.target.id==='cashSource')act('select32:'+event.target.value)
+})
 function quickCash32(){
  const b=handBox??db.last
- return '<h2 class="cashFast32">快速收入<small>存入'+name(b)+'</small></h2><div class="bills">'+[2,3,4].map(i=>'<button aria-label="收入 '+labelOf(i)+'一張" data-act="bill:'+i+'">'+noteArt(i)+'</button>').join('')+'</div>'
+ return '<h2 class="fastBills">快速收入<small>存入'+name(b)+'</small></h2><div class="bills">'+[2,3,4].map(i=>'<button aria-label="收入 '+labelOf(i)+'一張" data-act="bill:'+i+'">'+noteArt(i)+'</button>').join('')+'</div>'
 }
 function vaultPage(){
  const i=box31,b=db.boxes[i],v=sum(b.q),p=b.goal?v/b.goal*100:0
@@ -130,7 +140,7 @@ async function refresh31(){
 }
 
 let reg31,checking31=false,updateState31=''
-function versionLabel31(){return 'PersonalOS 3.2'+(updateState31?' · '+updateState31:'')}
+function versionLabel31(){return 'PersonalOS 4.1.1'+(updateState31?' · '+updateState31:'')}
 function showVersion31(text){
  updateState31=text
  const label=document.getElementById('version31')

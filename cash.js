@@ -1,6 +1,7 @@
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog'),I=k=>icons[k]
 const tones=['var(--in)','var(--out)','var(--audit)','var(--move)'],opIcons=['arrow-down-left','arrow-up-right','list-checks','arrow-down-left']
-const zero=()=>hkd.map(()=>0),sum=q=>q.reduce((s,n,i)=>s+n*hkd[i],0),money=v=>(v<0?'− ':'')+'HK$ '+(Math.abs(v)/100).toLocaleString('en-HK',{minimumFractionDigits:2}),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const formatHKD=new Intl.NumberFormat("en-HK",{minimumFractionDigits:2})
+const zero=()=>hkd.map(()=>0),sum=q=>q.reduce((s,n,i)=>s+n*hkd[i],0),money=v=>(v<0?'− ':'')+'HK$ '+formatHKD.format(Math.abs(v)/100),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const now=()=>Date.now(),day=86400000,date=t=>new Date(t+28800000).toISOString().slice(0,10),time=t=>date(t)+' '+new Date(t+28800000).toISOString().slice(11,16)
 const palettes=['#198465','#4471db','#9762cc','#cc7046','#b94470']
 let db,volatile=false,busy=false
@@ -25,18 +26,45 @@ function goal(i){
  return '<button class="line" data-act="goal:'+i+'">'+(i<0?I('vault'):dot(db.boxes[i].color))+'<span>'+(i<0?'總儲蓄目標':name(i))+'<small>'+(g?'目標 '+money(g):'未設目標')+'</small></span><b>'+(i<0?p.toFixed(1)+'%':money(v))+(g?track(p):'')+'</b>'+I('chevron-right')+'</button>'
 }
 function at(t,i=-1){
- return db.boxes.reduce((s,b,j)=>{
- if(i!==-1&&j!==i)return s
- const ev=db.log.find(e=>e.at<=t&&(e.src===j||e.op===3&&e.dst===j))
- const first=db.log.slice().reverse().find(e=>e.src===j||e.op===3&&e.dst===j)
- const q=ev?(ev.src===j?ev.after:ev.destAfter):first?(first.src===j?first.before:first.destBefore):b.q
- return s+(t<(b.created||db.created)?0:sum(q))
- },0)
+ // The log is newest first. For each box use the last snapshot on or before t.
+ const states=new Map(),initial=new Map()
+ for(const e of db.log){
+  if(e.at>t){
+   initial.set(e.src,e.before)
+   if(e.op===3)initial.set(e.dst,e.destBefore)
+  }else{
+   if(!states.has(e.src))states.set(e.src,e.after)
+   if(e.op===3&&!states.has(e.dst))states.set(e.dst,e.destAfter)
+   if(i>=0?states.has(i):states.size===db.boxes.length)break
+  }
+ }
+ return db.boxes.reduce((s,b,j)=>i!==-1&&j!==i||t<(b.created||db.created)?s:s+sum(states.get(j)||initial.get(j)||b.q),0)
 }
+let cashRowsShown=40
 function cashHistory(limit,box=ledgerBox,op=ledgerOp,range=ledgerPeriod){
  const prior=period;period=range-1
  const cutoff=range?boundary():-Infinity;period=prior
- return db.log.map((e,i)=>({e,i})).filter(({e})=>limit!==undefined||((box===-1||e.src===box||e.op===3&&e.dst===box)&&(op===-1||op===e.op)&&e.at>cutoff)).slice(0,limit).map(({e,i})=>line('<span style="color:'+tones[e.op]+'">'+cashOps[e.op]+'</span>　'+name(e.src)+(e.op===3?' → '+name(e.dst):'')+'<small>'+time(e.at)+'</small>','<span style="color:'+tones[e.op]+'">'+(e.op===0?'+ ':e.op===3?'↔ ':'')+money(e.op===3?-sum(e.delta):sum(e.delta))+'</span>','detail:'+i)).join('')
+ const rows=[]
+ let count=0,inflow=0,outflow=0
+ for(const [i,e] of db.log.entries()){
+  if(limit===undefined){
+   if(e.at<=cutoff)break
+   if((box!==-1&&e.src!==box&&!(e.op===3&&e.dst===box))||(op!==-1&&op!==e.op))continue
+  }
+  count++
+  const n=sum(e.delta)
+  if(e.op===0)inflow+=n
+  if(e.op===1)outflow-=n
+  if(count>(limit??cashRowsShown))continue
+  const label=cashOps[e.op]+' · '+name(e.src)+(e.op===3?' → '+name(e.dst):'')
+  rows.push(activityRow('detail:'+i,e.op===3?'swap':opIcons[e.op],['greenInk','redInk','purpleInk','blueInk'][e.op],label,time(e.at),
+   e.op===3?'↔ '+money(-n):(n>0?'＋ ':'')+money(n)))
+  if(limit&&rows.length===limit)break
+ }
+ if(limit||!count)return rows.join('')
+ const extra=count-rows.length
+ return '<div class="historyHead"><b>'+count+' 筆</b>'+((op===-1||op<=1)?'<span>收入 '+money(inflow)+'</span><span>支出 '+money(outflow)+'</span>':'')+'</div>'+
+  rows.join('')+(extra?btn('nextCashRows','更多紀錄 · 還有 '+extra+' 筆','line link'):'')
 }
 function boundary(){
  const t=new Date(now()+28800000)
@@ -48,20 +76,16 @@ function boundary(){
 }
 let analysisBox=-1
 let page=0,sub='',person=-1,loanTab=0
-const labels=['首頁','現金','借還','備忘'],glyphs=['house','wallet','hand-coins','notebook-pen']
-const pages=['PersonalOS','現金管理','借還款','備忘錄']
-const secondary={itemsHome:'物品',itemFind:'找物品',itemTake:'取用',itemBack:'歸位',itemCheck:'盤點',itemMore:'更多',itemPlaces:'位置管理',itemTags:'實體標籤',itemSync:'同步狀態',inventory:'快速登記',audit:'操作紀錄',boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
-const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,7,8],theme:'light'}}
+// Keep numeric page IDs used by existing shortcuts, links and saved positions.
+const pages=['PersonalOS','財務','財務','備忘錄','更多']
+const secondary={activity:'近期活動',itemsHome:'物品',itemFind:'找物品',itemTake:'取用',itemBack:'歸位',itemCheck:'盤點',itemMore:'更多',itemPlaces:'位置管理',itemTags:'實體標籤',itemSync:'同步狀態',inventory:'快速登記',audit:'操作紀錄',boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
+const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,9,7,8],theme:'light'}}
 const pref=()=>modules.prefs
 const darkMode=matchMedia('(prefers-color-scheme:dark)')
 const isDark=()=>((sub==='display'&&pref().displaySystem!==false)||pref().theme==='system')?darkMode.matches:pref().theme==='dark'
-function dock(){
- const at=i=>btn('page:'+i,I(glyphs[i])+labels[i],page===i?'on':'')
- return '<nav aria-label="主導覽">'+at(0)+at(1)+'<button class="add" aria-label="快捷操作" data-act="quick">'+I('plus')+'</button>'+at(2)+at(3)+'</nav>'
-}
 function visualGroups(root){
  for(const el of root.querySelectorAll('.screen .line,.screen .progressLoan,.screen .loanTableRow,.screen .boxEntry')){
-  if(el.closest('#inventoryPanel,.standby,header')||(el.matches('.line')&&!el.previousElementSibling?.matches('.line')&&!el.nextElementSibling?.matches('.line')&&!el.closest('#peopleRows,#deviceList')))continue
+  if(el.closest('#inventoryPanel,.standby,header,.columns,.memoDesk,.settings31,.settingsPage')||(el.matches('.line')&&!el.previousElementSibling?.matches('.line')&&!el.nextElementSibling?.matches('.line')&&!el.closest('#peopleRows,#deviceList')))continue
   el.classList.add('visualCell')
   if(!el.querySelector('svg:not(.lucide-chevron-right),i')&&!el.matches('.boxEntry,.progressLoan')){
    const mark=document.createElement('i')
@@ -72,6 +96,7 @@ function visualGroups(root){
  }
 }
 function render(root=main){
+ if(root===main&&calendarDay!==date(now())&&!dlg.open)calendarDay=date(now())
  if(root===main&&(page!==3||sub))clearUndo312()
  if(!db)return
  if(root===main){
@@ -88,62 +113,102 @@ function render(root=main){
   if(root===main){syncHistory();updateDevices()}
   return
  }
- const previous=root===main&&root.querySelector('.balance,.big')?.textContent
- const content=sub?extra():page===0?home():page===1?cashBody():page===2?loans():notes()
+ const previous=root===main&&root.querySelector('.cashTotal strong,.balance,.big')?.textContent
+ let content
+ if(sub)content=extra()
+ else if(page===0)content=home()
+ else if(page===3)content=notes()
+ else if(page===4)content=toolsPage()
+ else content=financeHeader()+(page===1?cashBody():loans())
  const header=whiteHeader()
  const switches=root===main?captureSwitches():null
  root.innerHTML='<div class="screen">'+header+content+'</div>'+(sub?'':dock())
  visualGroups(root)
  if(sub==='cashset')preparePadFields(root)
- const figure=root.querySelector('.balance,.big')
+ const figure=root.querySelector('.cashTotal strong,.balance,.big')
  if(previous&&figure&&previous!==figure.textContent&&!reduced.matches&&!pref().still)figure.animate([{translate:'0 5px',opacity:.65},{translate:'0px',opacity:1}],{duration:165})
- if(root===main){restoreSwitches(switches);homeSize();syncHistory();updateDevices();if(sub==='preferences')showDeviceStatus()}
+ if(root===main){
+  restoreSwitches(switches);homeSize();syncHistory();updateDevices()
+  if(sub==='preferences')showDeviceStatus()
+  scheduleClock()
+  if(sub==='display'||sub==='weather')fetchWarnings()
+ }
 }
-let trail=[],positions=[0,0,0,0]
+let trail=[],positions=[0,0,0,0,0]
 function openPage(key){
  if(maskedDisplay())return
  if(key==='clock'){showWatch31=true;key='display';if(sub==='display')return render()}
  else if(key==='display')showWatch31=false
  if(sub===key)return
- if(dlg.open)close()
- trail.push([sub,scrollY,$('#find')?.value]);sub=key;if(key==="display")hidden=!!pref().privateDisplay;updatePrivacy();manageWake();render();scrollTo(0,0);$('.screen').classList.add('page-in')
+ if(key==='activity')activityLimit=30
+ if(dlg.open&&layer==='quick'){
+  // Replace the panel with a page in the same history slot.
+  dlg.close();layer='';returnControl=null
+ }else if(dlg.open)close()
+ trail.push([sub,scrollY,$('#find')?.value,lastControl]);sub=key;if(key==="display")hidden=!!pref().privateDisplay;updatePrivacy();manageWake();render();scrollTo(0,0);$('.screen').classList.add('page-in')
 }
 function backPage(){
  if(maskedDisplay())return leaveMask(true)
  if(sub==='display'&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
- const [key,y,q]=trail.pop()||['',0]
+ const [key,y,q,trigger]=trail.pop()||['',0]
  sub=key;if(key==="display")hidden=!!pref().privateDisplay;updatePrivacy();manageWake();render();if(key==='search'&&q){$('#find').value=q;$('#matches').innerHTML=results(q)}scrollTo(0,y)
+ if(trigger)main.querySelector('[data-act="'+CSS.escape(trigger)+'"]')?.focus({preventScroll:true})
 }
-function go(i){
- if(maskedDisplay())return
+function go(i,top=false){
+ if(maskedDisplay()||guestMode()||!Number.isInteger(i)||!pages[i])return
  if(dlg.open)close()
- if(!sub&&page===i)return
+ if(!sub&&page===i){if(top){render();scrollTo(0,0)}return}
  if(sub==='display'){
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
   manageWake(false)
  }
  positions[page]=scrollY
  const old=page
- const change=()=>{page=i;sub='';trail=[];render()}
+ const change=()=>{page=i;if(i===1||i===2)financePage=i;sub='';trail=[];render()}
  if(!sub)switchView('nav .on',change);else change()
- scrollTo(0,positions[i]);$('.screen').style.setProperty('--shift',Math.sign(i-old)*18+'px');$('.screen').classList.add('page-in')
+ scrollTo(0,top?0:positions[i]);$('.screen').style.setProperty('--shift',Math.sign(i-old)*18+'px');$('.screen').classList.add('page-in')
 }
 
 const shortcuts=[
- ['現金管理','wallet','page:1'],['借還款','hand-coins','page:2'],['備忘錄','notebook-pen','page:3'],['展示模式','monitor','open:display'],['展示秒錶','calendar-days','open:clock'],['香港天氣','monitor','open:weather'],['收入','arrow-down-left','fast:0'],['借出','hand-coins','lend'],['快速備忘','notebook-pen','note'],['支出','arrow-up-right','fast:1'],['收款','coins','receive'],['盤點','list-checks','fast:2'],['轉移','banknote','fast:3'],['搜尋','layout-grid','open:search'],['設定','settings-2','settings']]
+ ['現金管理','wallet','page:1'],['借還款','hand-coins','page:2'],['備忘錄','notebook-pen','page:3'],['展示模式','monitor','open:display'],['展示秒錶','calendar-days','open:clock'],['香港天氣','monitor','open:weather'],['收入','arrow-down-left','fast:0'],['借出','hand-coins','lend'],['快速備忘','notebook-pen','note'],['支出','arrow-up-right','fast:1'],['收款','coins','receive'],['盤點','list-checks','fast:2'],['轉移','banknote','fast:3'],['搜尋','layout-grid','open:search'],['設定','settings-2','settings'],
+ ['物品','box','open:itemsHome'],['操作紀錄','clock-3','itemHistory'],['新增物品','box','newItem'],['訂閱','repeat','plans'],['近期活動','clock-3','open:activity'],['現金走勢','chart-no-axes-combined','trendOverview']]
 function tiles(ids){
- return '<div class="ops'+(pref().iconsOnly?' tileIconOnly':'')+'">'+ids.map(i=>{const [title,icon,cmd]=shortcuts[i];return '<button aria-label="'+title+'" data-act="'+cmd+'" style="--tone:'+tones[[0,3,2,3,2,3,0,1,2,1,0,2,3,3,0][i]]+'"><i>'+I(icon)+'</i>'+(pref().iconsOnly?'':title)+'</button>'}).join('')+'</div>'
+ return '<div class="ops'+(pref().iconsOnly?' tileIconOnly':'')+'">'+ids.filter(i=>shortcuts[i]).map(i=>{
+  const [title,icon,cmd]=shortcuts[i]
+  return '<button aria-label="'+title+'" data-act="'+cmd+'" style="--tone:var(--'+shortcutTone(i)+')"><i>'+mark31(icon)+'</i>'+(pref().iconsOnly?'':title)+'</button>'
+ }).join('')+'</div>'
 }
-const listPeople=()=>modules.loans.people.map((x,i)=>[x,i,remaining(i)]).filter(x=>x[2]>0)
+// Compute each person's position once per list, including partially repaid entries.
+function loanPositions(){
+ const sums=L().people.map((p,id)=>({p,id,due:0,open:0,latest:0,earliest:Infinity}))
+ for(const e of L().events){
+  const item=sums[e.person]
+  item.latest=Math.max(item.latest,e.at)
+  if(e.type==='lend'&&debt(e)>0){
+   item.open++;item.due+=debt(e);item.earliest=Math.min(item.earliest,e.at)
+  }
+ }
+ return sums
+}
+const listPeople=()=>loanPositions().filter(x=>x.due>0).map(x=>[x.p,x.id,x.due])
 const personName=i=>esc(modules.loans.people[i].name)
-function unpaid(){return listPeople().map(([x,i,v])=>line(personName(i),money(v),'person:'+i)).join('')||'<small>目前沒有未還款項</small>'}
 function todo(){return modules.memos.items.map((x,i)=>x.done||x.general?'':line(esc(x.text),'待辦','note:'+i)).join('')||'<small>今日沒有待辦</small>'}
-function home(){return '<div class="homeShortcuts">'+btn('open:itemsHome',mark31('box')+'物品 ›','')+btn('open:audit',mark31('clock-3')+'操作紀錄','')+'</div>'+whiteHome()}
 function toggle(key,label,on){
  return '<button class="line" role="switch" aria-checked="'+!!on+'" data-act="toggle:'+key+'">'+label+'<i class="switch"></i></button>'
 }
 function layout(){
- return toggle('iconsOnly','只顯示圖示',pref().iconsOnly)+['order','quick'].map((key,j)=>'<h2>'+(j?'捷徑':'常用功能')+'</h2><section class="panel">'+pref()[key].map((n,i)=>'<div draggable="true" class="flex sort" data-sort="'+key+'-'+i+'"><span>'+shortcuts[n][0]+'</span><div class="flex">'+(i?btn('up:'+key+'-'+i,'上移','link'):'')+btn('remove:'+key+'-'+i,'移除','link')+'</div></div>').join('')+btn('addTile:'+key,'＋ 加入','link')+'</section>').join('')+btn('resetTiles','還原預設','line')
+ const section=(key,title)=>{
+  const rows=tileOrder(key).map((id,i)=>{
+   const sort=key+'-'+i
+   const label=esc(shortcuts[id]?.[0]||'未支援的捷徑')
+   const up=i?btn('up:'+sort,'上移','link'):''
+   return '<div draggable="true" class="flex sort" data-sort="'+sort+'"><span>'+label+'</span>'+
+    '<div class="flex">'+up+btn('remove:'+sort,'移除','link')+'</div></div>'
+  })
+  return '<h2>'+title+'</h2><section class="panel">'+rows.join('')+btn('addTile:'+key,'＋ 加入','link')+'</section>'
+ }
+ return '<p class="layoutHint">首頁依序顯示前四個捷徑。其餘捷徑和常用功能保留在「更多」的功能庫。</p>'+
+  toggle('iconsOnly','只顯示圖示',pref().iconsOnly)+section('quick','首頁捷徑')+section('order','功能庫常用功能')+btn('resetTiles','還原預設','line')
 }
 let restoreData,restoreBaseline,restoreLegacy=false
 function forgetRestore(){restoreData=restoreBaseline=null;restoreLegacy=false}
@@ -229,6 +294,9 @@ function validateCopy(raw){
   if(x.draft?.itemId?!x.items.some(m=>m.id===x.draft.itemId):x.draft?.id!=null&&!x.items.some(m=>m.at===x.draft.id))delete x.draft
   data[k]=JSON.stringify(x)
  }
+ if(k==='prefs')for(const key of ['quick4','order4','recent4']){
+  if(x[key]!==undefined&&(!Array.isArray(x[key])||!x[key].every(i=>Number.isInteger(i)&&shortcuts[i])))throw Error()
+ }
  if(k==='prefs'&&(x.typeScale!==undefined&&![0,1,2].includes(x.typeScale)||!Array.isArray(x.order)||!Array.isArray(x.quick)||![...x.order,...x.quick,...(x.recent||[])].every(i=>Number.isInteger(i)&&shortcuts[i])||x.accent&&!/^#[a-f0-9]{6}$/i.test(x.accent)))throw Error()
  if(k==='loans'){
  checkedIds(x.events)
@@ -313,7 +381,7 @@ document.addEventListener('change',async e=>{
  const payload=JSON.parse(raw)
  restoreLegacy=payload.source===undefined
  const filtered=payload.data.memos&&JSON.parse(payload.data.memos).items.length-JSON.parse(restoreData.memos).items.length
- const counts=[x=>x.log.length,x=>x.events.length,x=>x.items.length,x=>x.quick.length]
+ const counts=[x=>x.log.length,x=>x.events.length,x=>x.items.length,x=>(x.quick4||x.quick).length]
  const current=[db,L(),modules.memos,pref()]
  const legacy=restoreLegacy?'<p class="info">舊版 v6 備份沒有來源標記。只可選擇自己從同一帳簿下載的檔案，如未能確認請取消。</p>':''
  const effects=Object.values(restoreData).map((v,i)=>line(['現金紀錄','借還紀錄','備忘','捷徑'][i],v===null?'保留現有':counts[i](current[i])+' → '+counts[i](JSON.parse(v)))).join('')
@@ -429,7 +497,8 @@ function extra(){
  if(sub==='boxLog')return boxLog312()
  if(sub==='boxView')return vaultPage()
  if(sub==='layout')return layout()
- if(sub==='library')return tiles(shortcuts.map((_,i)=>i))
+ if(sub==='library')return libraryPage()
+ if(sub==='activity')return activityPage()
  if(sub==='search')return '<input id="find" aria-label="搜尋" placeholder="搜尋功能、人物、備忘或保管箱"><section id="matches">'+results('')+'</section>'
  if(['clock','weather','display'].includes(sub))return displayPage()
  if(sub==='person')return personPage()
@@ -447,7 +516,7 @@ function reorder(dest){
  if(!dest||!sorting)return
  const [key,i]=sorting.split('-'),[k,j]=dest.split('-')
  if(key!==k||i===j)return
- const arr=pref()[key];arr.splice(+j,0,arr.splice(+i,1)[0]);syncPref()
+ const arr=tileOrder(key);arr.splice(+j,0,arr.splice(+i,1)[0]);saveTileOrder(key,arr);syncPref()
 }
 document.addEventListener('drop',e=>{e.preventDefault();reorder(e.target.closest('.sort')?.dataset.sort);sorting=null})
 function syncPref(){render();return put('prefs')}
@@ -466,13 +535,19 @@ function more(a,arg,i){
  case 'typeScale':if(i!==(p.typeScale||0)){p.typeScale=i;return syncPref()}return
  case 'accent':p.accent=['#096754','#1d60cd','#7844bf'][i];break
  case 'up':case 'remove':case 'add':{
- const [key,n]=arg.split('-'),arr=p[key]
+ const [key,n]=arg.split('-'),arr=tileOrder(key)
  if(a==='up')arr.splice(n-1,0,arr.splice(+n,1)[0])
- else if(a==='add'){arr.push(+n);close()}
+ else if(a==='add'){if(!shortcuts[n]||arr.includes(+n))return;arr.push(+n)}
  else arr.splice(+n,1)
+ saveTileOrder(key,arr)
+ if(a==='add')close()
  break}
- case 'addTile':layer='layout';return sheet('加入入口',shortcuts.map(([x],n)=>p[arg].includes(n)?'':btn('add:'+arg+'-'+n,x,'line')).join('')||'已加入全部入口')
- case 'resetTiles':p.iconsOnly=false;p.order=[0,1,2,3,4,5];p.quick=[6,7,8];break
+ case 'addTile':{
+  const ids=tileOrder(arg)
+  layer='layout'
+  return sheet('加入入口',shortcuts.map(([x],n)=>ids.includes(n)?'':btn('add:'+arg+'-'+n,x,'line')).join('')||'已加入全部入口')
+ }
+ case 'resetTiles':p.iconsOnly=false;saveTileOrder('order',[0,1,2,3,4,5]);saveTileOrder('quick',[6,9,7,8]);break
  default:return moduleAction(a,arg,i)
  }
  syncPref()
@@ -482,7 +557,7 @@ const L=()=>modules.loans
 const debt=x=>x.amount-x.paid
 const debts=i=>L().events.filter(x=>x.person===i&&x.type==='lend')
 const remaining=i=>debts(i).reduce((s,x)=>s+debt(x),0)
-const outstanding=()=>L().people.reduce((s,_,i)=>s+remaining(i),0)
+const outstanding=()=>L().events.reduce((s,e)=>e.type==='lend'?s+debt(e):s,0)
 const failForm=msg=>{
  const err=$('dialog[open] #formErr')||$('#formErr')
  if(err){err.textContent=msg;err.scrollIntoView({block:'nearest'})}
@@ -708,22 +783,42 @@ async function moduleAction(a,arg,i){
   location.reload()
  }
  return
+ case 'personOrder':personOrder=1-personOrder;render();revealSelection($('#peopleRows'));$('[data-act=personOrder]')?.focus({preventScroll:true});return
  case 'peopleFilter':case 'entryFilter':case 'insightMode':return setLoanFilter(a,i)
  case 'entryMonths':return entryMonths()
- case 'entryMonth':entryMonth=arg;return close()
+ case 'entryMonth':entryLimit=40;entryMonth=arg;return close()
+ case 'moreEntries':entryLimit+=40;return render()
+ case 'morePerson':personLimit+=40;return render()
  case 'loanEntry':return loanEntry(i)
- case 'entryFriend':close();person=i;return openPage('person')
+ case 'entryFriend':close();personLimit=40;person=i;return openPage('person')
  case 'repayEntry':return collectEntry(i)
  case 'loanWindow':return moveLoanWindow(i)
- case 'loantab':if(loanTab===i)return;return switchView('main .tabs .on',()=>{loanTab=i;render()})
- case 'person':if(sub==='person')return;person=i;return openPage('person')
+ case 'loantab':if(loanTab===i)return
+ {const dir=i-loanTab
+ switchView('.loanTabs .on',()=>{loanTab=i;render()});scrollTo(0,0)
+ revealSelection($('.loanBody'),dir);return}
+ case 'person':if(sub==='person')return;personLimit=40;person=i;return openPage('person')
  case 'restartLoan':{const [route,person]=arg.split('-');delete L().draft;clearTimeout(draftTimer);await put('loans');return act(route+(person?':'+person:''))}
  case 'resumeLoan':form=structuredClone(L().draft);return loanForm(form.type)
- case 'lend':case 'receive':if(L().draft){layer='recover';return sheet('未完成嘅借還草稿','你可以繼續輸入，或放棄草稿再開始。',btn('restartLoan:'+a+'-'+(arg??''),'放棄並重開','secondary')+btn('resumeLoan','繼續草稿','primary'))}form={type:a,id:arg===undefined?undefined:i,ids:[],sum:'',title:''};return loanForm(a)
+ case 'lend':case 'receive':if(L().draft){layer='recover';return sheet('未完成嘅借還草稿','你可以繼續輸入，或放棄草稿再開始。',btn('restartLoan:'+a+'-'+(arg??''),'放棄並重開','secondary')+btn('resumeLoan','繼續草稿','primary'))}form={type:a,id:arg===undefined?undefined:i,ids:[],sum:'',title:''}
+ if(a==='receive'){
+  const people=peopleForLoans(false)
+  if(form.id===undefined&&people.length===1)form.id=people[0]
+  const open=debts(form.id).filter(debt)
+  if(open.length===1)form.ids=[open[0].id]
+ }
+ loanForm(a)
+ if(a==='lend'&&arg===undefined)$('#who').focus({preventScroll:true})
+ return
  case 'loanFriends':return allLoanFriends()
  case 'returnLoan':return loanForm(form.type)
  case 'fullDebt':form.sum=(allocated()/100).toFixed(2);$('#num').textContent=form.sum;return saveForm()
- case 'choose':form.name=undefined;if(form.id!==i)form.ids=[];form.id=i;loanForm(form.type);return saveForm()
+ case 'choose':form.name=undefined
+ if(form.id!==i){
+  const open=debts(i).filter(debt)
+  form.ids=form.type==='receive'&&open.length===1?[open[0].id]:[]
+ }
+ form.id=i;loanForm(form.type);return saveForm()
  case 'allocate':{
  const y=$('.selectDebts').scrollTop
  if(form.ids.includes(arg))form.ids.splice(form.ids.indexOf(arg),1);else form.ids.push(arg)
@@ -775,6 +870,9 @@ async function moduleAction(a,arg,i){
  body+=line(esc(name),money(plan?n:share(j+1)))
  })
  return previewLoan(next,plan?'訂閱':'夾錢',body)}
+ case 'filterPlan':return filterPlans(i)
+ case 'firstDue':{
+ const first=firstUnpaidMonth(L().plans[i]);if(first){monthOffset=monthNumber(first)-monthNumber(monthKey());return subscription(i)}return}
  case 'plans':form=null;return plans()
  case 'subscription':form=null;monthOffset=0;return subscription(i)
  case 'fixFee':return feeCorrection(arg)
@@ -806,16 +904,19 @@ async function moduleAction(a,arg,i){
  body+=line('截至本月累計尚欠',money(cumulativeDue(p)))
  return previewLoan(next,waive?'豁免':'訂閱收款',body)}
  case 'returnFields':case 'clearFields':return resumeFields(a==='clearFields')
+ case 'memoGroup':return chooseMemoGroup(i)
+ case 'moreMemos':memoLimit+=50;$('#memoList').innerHTML=memoList();return
  case 'allnotes':layer='allnotes';return sheet('全部備忘',allMemoRows(),btn('finish','完成','primary'))
  case 'restartNote':clearTimeout(draftTimer);delete modules.memos.draft;await put('memos');return act('note'+(arg?':'+arg:''))
  case 'resumeNote':{layer='resumeMemo'
  const draft=modules.memos.draft
  const idx=modules.memos.items.findIndex(x=>draft.itemId?x.id===draft.itemId:x.at===draft.id)
- moduleAction('note','',idx);$('#memo').value=draft.text;if(draft.general!=null)setKind31(draft.general);return}
+ moduleAction('note','',idx);$('#memo').value=draft.text;$('#chars31').textContent=draft.text.length+' / 4000';if(draft.general!=null)setKind31(draft.general);return}
  case 'note':if(modules.memos.draft&&layer!=='resumeMemo'){layer='recover';return sheet('未完成嘅備忘','選擇要保留嘅內容。',btn('restartNote:'+(arg??''),'放棄並重開','secondary')+btn('resumeNote','繼續草稿','primary'))}
- noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記低啲咩？">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+kindPicker312(!!modules.memos.items[i]?.general)+'<small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
+ noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記下什麼？">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+kindPicker312(!!modules.memos.items[i]?.general)+'<small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
  case 'kind31':{if(($('#kind31').getAttribute('aria-pressed')==='true')!==(i===1)){setKind31(i===1);saveForm()}return}
  case 'storeNote':case 'pin':case 'done':{
+ if(a==='storeNote'&&layer!=='note')return
  const originalDone=a==='done'?modules.memos.items[i].done:0
  const m=structuredClone(modules.memos)
  if(a==='pin')m.items[i].pinned=!m.items[i].pinned
@@ -828,7 +929,15 @@ async function moduleAction(a,arg,i){
  m.items[Math.max(0,i)].general=$('#kind31').getAttribute('aria-pressed')==='true'
  }
  const ok=await submitChange(()=>put('memos',m))
- if(ok){modules.memos=m;close();if(a==='done')offerUndo312(m.items[i],originalDone)}return}
+ if(ok){
+ if(a==='storeNote'&&i<0){memoGroup=0;memoFilter='';memoLimit=50}
+ modules.memos=m;close()
+ if(a==='pin'){
+  const pin=$('[data-act="pin:'+i+'"]')
+  pin?.focus({preventScroll:true})
+  revealSelection(pin?.closest('.memoRow'))
+ }
+ if(a==='done')offerUndo312(m.items[i],originalDone);if(a==='storeNote')notifyMemoSaved()}return}
  default:return displayAction(a,arg,i)
  }
 }
@@ -841,101 +950,89 @@ function tick(){
  if(second!==clockSecond){
   clockSecond=second
   const today=date(current)
-  if(calendarDay!==today&&!dlg.open&&!$('#fan,.swipe-frame')&&!document.activeElement?.matches('textarea,input')){
+  if(calendarDay!==today&&!dlg.open&&!$('#inventoryPanel')&&!$('.swipe-frame')&&!document.activeElement?.matches('textarea,input')){
    calendarDay=today
    if(observed&&now()-observed.at>=day)paintWeather(null)
    render()
   }
-  const clock=$('.clock')
-  if(clock)clock.innerHTML=time(current).slice(11)+'<span>:'+String(new Date(current).getSeconds()).padStart(2,'0')+'</span>'
+  if(sub==='display'&&(hidden||!showWatch31))updateDial(current)
+  if(sub==='weather'||sub==='display'&&second%60===0)fetchWarnings()
  }
  const sw=$('#watch');if(sw&&running)sw.textContent=watch()
 }
 document.addEventListener('visibilitychange',()=>{
+ clearTimeout(tickTimer)
+ clearInterval(weatherTimer)
  if(document.hidden||!db)return
- clockSecond=undefined;tick()
+ if(initialized&&!guestMode())weatherTimer=setInterval(weather,600000)
+ clockSecond=undefined;tick();scheduleClock()
+ if(!guestMode()&&(sub==='display'||sub==='weather'))fetchWarnings()
  if(!guestMode()&&(!observed||now()-observed.at>600000))weather()
 })
-function reminders(){
- if(pref().remind===false)return ''
- return L().plans.map((p,i)=>{
- const due=cumulativeDue(p)
- return due?line(esc(p.title)+' · '+personName(p.person)+'<small>提醒 '+reminderDate(p)+'</small>',money(due),'subscription:'+i):''
- }).join('')
-}
-function displayPage(){
- if(sub==='weather')return '<div class="hero weather">'+weatherText+'</div><section id="weatherDetail">'+weatherDetail+'</section>'+(net?.lab?'':btn('refresh','更新觀測資料','primary'))
- const instant=now()
- const clock='<div class="clock">'+time(instant).slice(11)+'<span>:'+String(new Date(instant).getSeconds()).padStart(2,'0')+'</span>'+'</div><small>'+date(instant)+' 香港</small>'
- return controlDisplay(clock)
-}
-function controlDisplay(clock){
- const tool=(key,title,icon)=>btn(key,I(icon)+'<span>'+title+'</span>','hubTool')
- const utilities='<div class="hubTools">'+tool('mask',hidden?'顯示資料':'私隱遮罩','monitor')+tool('full','全螢幕','layout-grid')+(hidden?'':tool('quick','快捷操作','plus'))+'</div><small id="wakeMsg" role="status">'+wakeLabel()+'</small>'
- const timeBlock='<section class="hubTime"><div class="sky32">'+skyline32()+(hidden?clock:btn('watchToggle',clock+'<small>'+(showWatch31?'收起秒錶':running?'● 秒錶計時中 · 展開':'秒錶 ⌄')+'</small>','hubClock')+ (showWatch31?'<h2>秒錶</h2><strong class="big" id="watch">'+watch()+'</strong><div class="flex">'+btn('reset','重設','secondary')+btn('watch',running?'暫停':'開始','primary')+btn('lap','分段','secondary')+'</div>'+laps.map((x,i)=>line('第 '+(i+1)+' 段',x)).join(''):''))+btn(hidden?'refresh':'open:weather','<span class="weather">'+weatherText+'</span>','hubWeather')+'</div>'+utilities+'</section>'
- if(hidden)return '<div class="standby hub masked">'+timeBlock+'<section class="hubMask"><h2>已隱藏私人資料</h2><p role="status" id="maskMsg">'+(localStorage.getItem(credentialKey)?'顯示內容或退出展示前需驗證裝置。':'')+'</p></section></div>'
- const people=listPeople().sort((a,b)=>b[2]-a[2])
- const due=people.reduce((s,r)=>s+r[2],0)
- const fees=pref().remind===false?[]:L().plans.map((p,i)=>({p,i,due:cumulativeDue(p)})).filter(r=>r.due>0).sort((a,b)=>b.due-a.due)
- const tasks=modules.memos.items.filter(m=>!m.done&&!m.general)
- const unique=new Set([...people.map(r=>r[1]),...fees.map(r=>r.p.person)])
- const brief='<div class="hubBrief"><b>'+unique.size+' 人待付款</b><small>借款 '+people.length+' 人'+(pref().remind===false?'':' · 訂閱 '+new Set(fees.map(r=>r.p.person)).size+' 人')+'</small></div>'
- const amount=v=>money(v).replace('HK$','<span>HK$</span>')
- const colors=['var(--t)','var(--move)','var(--audit)','var(--out)','var(--sub)']
- let offset=0
- const arcs=people.map(([,i,v],j)=>{
-  const share=100*v/due,start=offset
-  offset+=share
-  return '<circle cx="50" cy="50" r="43" pathLength="100" stroke="'+colors[j%5]+'" stroke-dasharray="'+share+' '+(100-share)+'" stroke-dashoffset="'+(-start)+'"/>'
- }).join('')
- const wheel='<div class="hubRing"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" stroke="var(--soft)"/>'+arcs+'</svg><b>'+people.length+'<small>人未還</small></b></div>'
- const debtors=people.map(([,i,v],j)=>{
-  const open=debts(i).filter(debt)
-  const since=date(Math.min(...open.map(x=>x.at)))
-  return btn('person:'+i,'<i style="background:'+colors[j%5]+'"></i><span>'+personName(i)+'<small>'+open.length+' 筆 · 最早 '+since+'</small></span><b>'+money(v)+'</b>'+I('chevron-right'),'hubPerson')
- }).join('')
- const loans='<section class="hubLoans"><div class="hubTotal"><div><small>借出尚未收回</small><strong>'+amount(due)+'</strong></div>'+wheel+'</div>'+ (debtors||'<p>借款已全部收回</p>')+'</section>'
- const today=[0,0]
- for(const e of db.log)if((e.op===0||e.op===1)&&date(e.at)===date(now()))today[e.op]+=Math.abs(sum(e.delta))
- const cash='<section class="hubCash"><h2>現金管理'+btn('hubBoxes',db.boxes.length+' 個保管箱 ›','link')+'</h2><strong>'+amount(total())+'</strong><div class="hubFlows">'+['今日收入','今日支出'].map((title,i)=>'<div><small>'+title+'</small><b style="color:var(--'+(i?'out':'in')+')">'+(i?'− ':'+ ')+money(today[i])+'</b></div>').join('')+'</div></section>'
- const subs='<section class="hubFees"><h2>訂閱待收'+btn('plans','管理訂閱 ›','link')+'</h2>'+(pref().remind===false?'<small>已關閉訂閱提醒</small>':fees.length?'<small>'+new Set(fees.map(r=>r.p.person)).size+' 人 · 累計 '+money(fees.reduce((n,r)=>n+r.due,0))+'</small>'+fees.map(({p,i,due})=>line(personName(p.person)+'<small>'+esc(p.title)+' · '+(p.until&&p.until<monthKey()?'已結束':'提醒 '+reminderDate(p))+'</small>',money(due),'subscription:'+i)).join(''):'<small>目前沒有待收月費</small>')+'</section>'
- const notes31=modules.memos.items.map((m,i)=>({m,i})).filter(({m})=>m.general&&!m.done).sort((a,b)=>Number(!!b.m.pinned)-Number(!!a.m.pinned))
- const memos='<section class="hubTasks"><h2>今日待辦 · '+tasks.length+btn('note','＋ 備忘','link')+'</h2>'+todo()+(notes31.length?'<h2>一般備忘</h2>'+notes31.map(({m,i})=>line(esc(m.text),m.pinned?'置頂':'備忘','note:'+i)).join(''):'')+btn('allnotes','全部備忘 ›','link')+'</section>'
- return '<div class="standby hub">'+timeBlock+loans.replace('<div class="hubTotal">',brief+'<div class="hubTotal">')+cash+subs+memos+'<section class="hubLinks"><h2>常用功能'+btn('open:library','全部功能 ›','link')+'</h2>'+tiles([6,9,7,10])+'<small data-status>'+esc(syncLabel())+'</small></section></div>'
-}
+
 async function displayAction(a,arg,i){
  switch(a){
+ case 'hubLoans':return hubLoans()
  case 'hubBoxes':layer='hubBoxes';return sheet('保管箱結餘',db.boxes.map((b,i)=>line(boxIcon(i)+name(i),money(sum(b.q)),'boxView:'+i)).join('')+line('全部現金',money(total())),btn('finish','返回展示','secondary')+btn('page:1','現金管理','primary'))
  case 'watchToggle':showWatch31=!showWatch31;break
- case 'watch':if(running){elapsed+=performance.now()-running;running=0}else running=performance.now();scheduleClock();break
+ case 'watch':if(running){elapsed+=performance.now()-running;running=0}else running=performance.now();break
  case 'reset':elapsed=running=0;laps=[];break
  case 'lap':laps.push(watch());break
  case 'mask':if(hidden)return leaveMask(false);hidden=true;updatePrivacy();break
  case 'full':try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{if($('#wakeMsg'))$('#wakeMsg').textContent='目前無法使用全螢幕。'}return
  case 'exit':return backPage()
- case 'refresh':return weather()
+ case 'refresh':return Promise.all([weather(),fetchWarnings(true)])
  }
  render()
 }
+// Only the foreground clock needs second ticks. Wake weather on minute boundaries.
 function scheduleClock(){
- tick()
- clearTimeout(tickTimer);tickTimer=setTimeout(scheduleClock,running&&showWatch31&&sub==='display'&&!hidden&&!document.hidden?40:Math.max(30,1000-now()%1000))
+ clearTimeout(tickTimer)
+ if(!db||document.hidden)return
+ const active=sub==='display',watching=active&&showWatch31&&!hidden&&running
+ const midnight=day-((now()+28800000)%day)
+ const ordinary=calendarDay===date(now())||$('#inventoryPanel')?midnight+20:2500
+ const delay=watching?40:active?Math.max(30,1000-now()%1000):
+  sub==='weather'?Math.min(ordinary,60000-now()%60000+20):ordinary
+ tickTimer=setTimeout(()=>{tick();scheduleClock()},delay)
 }
-scheduleClock()
+document.addEventListener('session-locked',()=>{
+ clearTimeout(tickTimer);clearInterval(weatherTimer)
+ elapsed=running=0;laps=[];showWatch31=false;initialized=false
+})
+let weatherTimer
 function put(key,data=modules[key]){return writeModule(key,data)}
 function cashBody(){
- const all=total(),parts=units.map((_,j)=>db.boxes.reduce((s,b)=>s+sum(b.q.map((q,i)=>groupOf(i)===j?q:0)),0))
- const audit=db.log.find(e=>e.op===2)
- const ops='<div class="ops">'+cashOps.map((o,i)=>'<button data-act="op:'+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?mark31('swap'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
- const overview=cashHeader32(all)+ops+quickCash32()+(db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'link'):'')+'<h2>我的保管箱'+btn('new',I('plus')+'新增','link')+'</h2><div class="vaultList">'+db.boxes.map((_,i)=>goal(i)).join('')+'</div></section><section><h2>貨幣分布'+btn('tab:1','查看庫存 ›','link')+'</h2><div class="track">'+parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')+'</div><div class="divide">'+parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')+'</div>'+line('上次盤點',audit?(date(now())===date(audit.at)?'今日 '+time(audit.at).slice(11):date(audit.at)):'未盤點',audit?'detail:'+db.log.indexOf(audit):'')+goal(-1)+'<h2>最近紀錄'+btn('tab:2','全部 ›','link')+'</h2>'+(cashHistory(3)||'<small>暫無紀錄</small>')
- const box=db.boxes[stockBox]
- const stock='<h2>選擇保管箱</h2>'+choose31(stockBox,'box')+ops+'</section><section><h2>'+name(stockBox)+'</h2>'+quantityShare(stockBox)+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
- return '<div class="cashSub">'+buttons(['總覽','庫存','紀錄','分析'],tab,'tab')+'</div><div class="columns cash32 tab'+tab+'"><section>'+[overview,stock,'<h2>交易紀錄</h2>'+filterControls()+(cashHistory()||'<small>未有相符交易</small>'),tab===3?cashSummary():''][tab]+'</section></div>'
+ const ops='<div class="ops actionLine">'+cashOps.map((o,i)=>'<button data-act="'+(tab===0&&i<2?'quickCash:':'op:')+i+'" style="--tone:'+tones[i]+'"><i>'+(i===3?mark31('swap'):I(opIcons[i]))+'</i>'+o+'</button>').join('')+'</div>'
+ function overview(){
+  const all=total(),parts=units.map(()=>0)
+  for(const b of db.boxes)b.q.forEach((v,i)=>{parts[groupOf(i)]+=v*hkd[i]})
+  const audit=db.log.findIndex(e=>e.op===2)
+  const resume=db.draft?btn('resume','繼續'+cashOps[db.draft.op]+'草稿 · '+name(db.draft.src)+I('chevron-right'),'line link'):''
+  return `${cashHeader32(all)}${ops}${resume}
+  <h2>我的保管箱${btn('new',I('plus')+'新增','link')}</h2>
+  <div class="vaultList">${db.boxes.map((_,i)=>goal(i)).join('')}</div>
+  ${goal(-1)}</section><section>
+  <h2>最近紀錄${btn('tab:2','全部紀錄'+I('chevron-right'),'link')}</h2>
+  ${cashHistory(3)||'<p class="emptyLabel">暫無紀錄</p>'}
+  ${quickCash32()}
+  <h2>貨幣分布${btn('tab:1','查看庫存'+I('chevron-right'),'link')}</h2>
+  <div class="track">${parts.map((v,i)=>'<i style="background:'+palettes[i]+';width:'+(all?100*v/all:0)+'%"></i>').join('')}</div>
+  <div class="divide">${parts.map((v,i)=>'<span>'+dot(i)+units[i]+' '+(v&&100*v/all<0.1?'低於 0.1':(all?100*v/all:0).toFixed(1))+'%</span>').join('')}</div>
+  ${line('上次盤點',audit>=0?time(db.log[audit].at):'未盤點',audit>=0?'detail:'+audit:'')}`
+ }
+ function stock(){
+  const box=db.boxes[stockBox]
+  return '<h2>選擇保管箱</h2>'+choose31(stockBox,'box')+ops+'</section><section><h2>'+name(stockBox)+btn('boxView:'+stockBox,'明細','link')+'</h2>'+loanValue(sum(box.q))+quantityShare(stockBox)+buttons(units,cat,'cat')+'<div class="denoms">'+box.q.map((v,i)=>groupOf(i)===cat?'<div class="line"><i class="unit">'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small>'+v+(i<6?' 張':' 枚')+'</small></span><b>'+money(v*hkd[i])+'</b></div>':'').join('')+'</div>'
+ }
+ const history=()=>'<h2>交易紀錄</h2>'+filterControls()+'</section><section>'+(cashHistory()||'<p class="emptyLabel">所選條件沒有交易</p>')
+ const body=[overview,stock,history,cashSummary][tab]()
+ return '<div class="cashSub">'+buttons(['總覽','庫存','紀錄','分析'],tab,'tab')+'</div><div class="columns cash32 tab'+tab+'"><section>'+body+'</section></div>'
 }
 function boundaryWeek(){const p=period;period=0;const t=boundary();period=p;return t}
 function sheet(title,body,foot='',wide=false){
  clearUndo312()
- if(!dlg.open)returnControl=document.activeElement?.dataset.act||lastControl
+ if(!dlg.open)returnControl=lastControl||document.activeElement?.dataset.act
  dlg.setAttribute('aria-labelledby','sheetTitle')
  dlg.style.setProperty('--tone',d&&['edit','review','done','keypad','smart'].includes(layer)?tones[d.op]:'var(--t)')
  dlg.className=wide?'wide':''
@@ -945,16 +1042,22 @@ function sheet(title,body,foot='',wide=false){
  preparePadFields(dlg)
  if(!dlg.open){dlg.showModal();syncHistory()}
  else if(stepChanged)dlg.querySelector('.content').classList.add('step-in')
+ if(stepChanged&&['review','done','loan','loanreview','choice','recover','unsaved'].includes(layer)){
+  const title=dlg.querySelector('h1')
+  title.tabIndex=-1;title.focus({preventScroll:true})
+ }
+ if(layer==='note'){$('#memo').focus({preventScroll:true});$('#chars31').textContent=$('#memo').value.length+' / 4000'}
+ if(layer==='amountEntry')$('#quickAmount').focus({preventScroll:true})
 }
 function close(){forgetRestore();comparison=null;net?.flushDrafts();stopInvite();dlg.close();layer='';render();restoreFocus()}
-function begin(op,src){
+function begin(op,src,direct=false){
  if(op===3&&db.boxes.length<2){
   layer='secondBox'
   return sheet('需要兩個保管箱','請先新增另一個保管箱，再選擇要轉移的面額。',btn('close','取消','secondary')+btn('new','新增保管箱','primary'))
  }
  d={op,src,dst:src?0:1,q:op===2?db.boxes[src].q.slice():zero(),cat:0}
  if(op===1||op===3)d.cat=groupOf(Math.max(0,db.boxes[src].q.findIndex(Boolean)))
- warning='';stack=[];edit()
+ warning='';stack=[];if(direct)return quickAmountForm();edit()
 }
 const limited=()=>d.op===1||d.op===3
 const delta=()=>d.q.map((q,i)=>d.op===2?q-db.boxes[d.src].q[i]:limited()?-q:q)
@@ -1082,12 +1185,12 @@ function cashEvent(){
  if(d.op===3){e.dst=d.dst;e.destBefore=db.boxes[d.dst].q.slice();e.destAfter=e.destBefore.map((n,i)=>n-diff[i])}
  return e
 }
-function review(){
+function review(direct=false){
  layer='review'
  d.reviewTime=d.at||now()
  const list=entriesForReview(),problem=checkCashTime(list)
  if(problem)return sheet('請核對時間',problem,btn('edit','返回修改','primary'))
- sheet('核對'+cashOps[d.op],'<div class="center"><h2 style="display:block">'+list.map(e=>name(e.src)).join('、')+(d.op===3?' → '+name(d.dst):'')+'</h2><div class="amount">'+money(amount())+'</div></div>'+list.map(detail).join('')+(Math.abs(amount())>=(db.limit||50000)?'<p class="info">已達大額門檻，請再核對箱名及金額。</p>':''),btn('edit','返回修改','secondary')+btn('commit','確認'+cashOps[d.op],'primary'))
+ sheet('核對'+cashOps[d.op],'<div class="center"><h2 style="display:block">'+list.map(e=>name(e.src)).join('、')+(d.op===3?' → '+name(d.dst):'')+'</h2><div class="amount">'+money(amount())+'</div></div>'+list.map(detail).join('')+(direct?btn('reviseAmount','更改金額','link'):'')+(Math.abs(amount())>=(db.limit||50000)?'<p class="info">已達大額門檻，請再核對箱名及金額。</p>':''),btn('edit',direct?'修改面額':'返回修改','secondary')+btn('commit','確認'+cashOps[d.op],'primary'))
 }
 // A pending write must not change visible balances or leave the editor writable.
 // The adapter returns true for either a confirmed save or a staged change.
@@ -1173,6 +1276,7 @@ function colorsUI(c){
  return '<div class="flex">'+palettes.map((p,i)=>'<button class="colorChoice" data-act="color:'+i+'" aria-label="'+['松綠','海藍','紫色','橙色','玫紅'][i]+'" aria-pressed="'+(i===c)+'"><i style="background:'+p+';width:26px;height:26px;border-radius:50%;color:white">'+(i===c?'✓':'')+'</i></button>').join('')+'</div>'
 }
 function dismiss(){if(busy)return
+ if(layer==='itemDecision')return inventoryView.answer(false)
  if(activePad)return finishPad()
  if(promptFields())return
  if(layer==='fieldExit')return resumeFields(false)
@@ -1189,23 +1293,34 @@ function dismiss(){if(busy)return
  }
  if(layer==='loanDate'&&datingCash){datingCash=false;return edit()}
  if(layer==='loanDate')return loanForm(form.type)
+ if(layer==='review'&&dlg.querySelector('[data-act=reviseAmount]'))return reviseAmount()
  if(['keypad','smart','pick','review','abandon','replan','editError'].includes(layer))return edit()
  if(layer==='edit'&&db.draft){
  layer='abandon';sheet('保留今次點算？','<p class="info">草稿未入帳，可稍後繼續。</p>'+btn('edit','繼續輸入','link'),btn('discard','放棄草稿','secondary')+btn('keep','保留草稿','primary'));return
  }
  close()
 }
-function start(i){begin(i,sub==='boxView'?box31:page===1&&!sub&&tab===1?stockBox:(handBox??db.last))}
-let nextOp=0,nextBill=null
+function start(i,direct=false){
+ let src=sub==='boxView'?box31:page===1&&!sub&&tab===1?stockBox:(handBox??db.last)
+ if(direct&&i===1){
+  const valid=db.boxes.map((b,j)=>sum(b.q)>0?j:-1).filter(j=>j>=0)
+  if(valid.length===1)src=valid[0]
+ }
+ begin(i,src,direct)
+}
+let nextOp=0,nextBill=null,nextDirect=false
 function switchView(selector,change){
  const old=$(selector)
+ if(!old)return change()
  const pos=old.getBoundingClientRect().left
  const focus=old.parentElement.contains(document.activeElement)
  const scroll=dlg.open?dlg.querySelector('.content').scrollTop:0
  change()
  const target=$(selector)
+ if(!target)return
  if(dlg.open)dlg.querySelector('.content').scrollTop=scroll
  if(focus)target.focus({preventScroll:true})
+ if(reduced.matches||pref().still)return
  const distance=pos-target.getBoundingClientRect().left
  if(!distance)return
  target.style.setProperty('--travel',distance+'px')
@@ -1216,31 +1331,40 @@ function act(command){if(busy||!db)return
  const [a,arg]=command.split(':'),i=+arg
  if(dlg.open&&['digit','key','preset','fullDebt','color','periodStep','unpick','friend','newFriend','allocate'].includes(a))resetError()
  if(maskedDisplay()&&!['mask','full','exit','back','refresh'].includes(a))return
- if(guestMode()&&!(a==='open'&&arg==='sync')&& !['undo312','pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
+ if(guestMode()&&!(a==='open'&&arg==='sync')&& !['memoGroup','moreMemos','undo312','pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
  switch(a){
  default:return more(a,arg,i)
- case 'boxLog':return openPage('boxLog')
- case 'logOp':logFilters312().op=i-1;return render()
- case 'logRange':logFilters312().range=i;return render()
+ case 'nextCashRows':cashRowsShown+=40;return render()
+ case 'boxLog':cashRowsShown=40;return openPage('boxLog')
+ case 'logOp':cashRowsShown=40;logFilters312().op=i-1;return render()
+ case 'logRange':cashRowsShown=40;logFilters312().range=i;return render()
  case 'trend32':if(i===trendPeriod32)return;trendPeriod32=i;$('.trend32').outerHTML=trend32();homeSize();$('[data-act="trend32:'+i+'"]')?.focus({preventScroll:true});return
- case 'select32':if(!db.boxes[i])return;handBox=i;stockBox=i;render();$('[data-act="select32:'+i+'"]')?.focus({preventScroll:true});return
+ case 'select32':if(!db.boxes[i])return;handBox=i;stockBox=i;render();$('#cashSource')?.focus({preventScroll:true});return
  case 'refresh312':return refresh31()
  case 'undo312':return undoMemo312()
- case 'filterOp':ledgerOp=i-1;return render()
- case 'filterBox':ledgerBox=i;return render()
- case 'filterTime':ledgerPeriod=i;return render()
+ case 'filterOp':cashRowsShown=40;ledgerOp=i-1;return render()
+ case 'filterBox':cashRowsShown=40;ledgerBox=i;return render()
+ case 'filterTime':cashRowsShown=40;ledgerPeriod=i;return render()
  case 'cashDate':datingCash=true;form={at:d.at};return loanDate()
  case 'pad':return padKey(arg)
- case 'hand':if(i&&!L().people.length)return act('lend');if(handLoan===!!i)return;handLoan=!!i;render();$('.white').classList.add('page-in');return
- case 'inventory':tab=1;stockBox=handBox??db.last;return go(1)
- case 'handPick':layer='selectHome';return sheet(handLoan?'最近往來':'保管箱',handLoan?L().people.map((x,j)=>line(personName(j),money(remaining(j)),'handWho:'+j)).join(''):choose31(handBox??db.last,'handBox'))
- case 'handWho':handPerson=i;return dlg.open?close():render()
- case 'handBox':handBox=i;return close()
+ case 'inventory':tab=1;stockBox=handBox??db.last;return go(1,true)
+ case 'financeCash':tab=0;return go(1,true)
+ case 'financeLoans':loanTab=1;peopleQuery='';peopleFilter=1;return go(2,true)
+ case 'maskHome':return toggleHomeMask()
+ case 'toggleToday':return toggleToday()
+ case 'moreActivity':return expandActivities()
+ case 'trendOverview':layer='trendOverview';sheet('現金走勢',trend32());return homeSize()
+ case 'approveItem':if(layer==='itemDecision')inventoryView.answer(true);return
+ case 'newItem':return inventoryView.startNew()
+ case 'itemHistory':return inventoryView.history()
+ case 'amountPreset':resetError();$('#quickAmount').value=arg;$('#quickAmount').focus();return
+ case 'reviseAmount':return reviseAmount()
+ case 'checkAmount':return checkQuickAmount()
  case 'bill':if(db.draft){act('op:0');nextBill=i;return}start(0);return change(i,1)
 
  case 'tab':{
  const direction=Math.sign(i-tab)
- if(!direction)return;switchView(".cashSub .on",()=>{tab=i;render()});scrollTo(0,0)
+ if(!direction)return;cashRowsShown=40;switchView(".cashSub .on",()=>{tab=i;render()});scrollTo(0,0)
  if(direction){
   const pane=main.querySelector('.columns')
   pane.style.setProperty('--shift',direction*12+'px')
@@ -1255,8 +1379,8 @@ function act(command){if(busy||!db)return
  case 'table':table=!table;break
  case 'period':if(period===i)return;return switchView('.columns .tabs .on',()=>{period=i;render()})
  case 'page':return go(i)
- case 'quick':return quick()
- case 'fast':close();return act('op:'+i)
+ case 'firstRecord':case 'quick':return quick()
+ case 'fast':return act((i<2?'quickCash:':'op:')+i)
  case 'update31':return checkVersion31()
  case 'settings':return openPage('settings')
  case 'open':return openPage(arg)
@@ -1291,8 +1415,8 @@ function act(command){if(busy||!db)return
  return}
  case 'new':goalBox=db.boxes.length;layer='new';sheet('新增保管箱','<h3>名稱</h3><input aria-label="保管箱名稱" id="boxname" maxlength="18" placeholder="例如：儲蓄箱">'+colorsUI(0)+iconForm(null,goalBox)+'<h3>目標金額（HK$）</h3><input aria-label="目標金額（港幣）" id="goal" inputmode="decimal" value="0"><small class="error" id="err"></small>',btn('saveGoal','新增','primary'));return setSavedFields()
  case 'color':paintColor(i);return recordFields()
- case 'op':nextBill=null;if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i)
- case 'replace':db.draft=null;save();start(nextOp);if(nextBill!==null){change(nextBill,1);nextBill=null}return
+ case 'quickCash':case 'op':nextDirect=a==='quickCash';nextBill=null;if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i,nextDirect)
+ case 'replace':db.draft=null;save();start(nextOp,nextDirect);if(nextBill!==null){change(nextBill,1);nextBill=null}return
  case 'resume':d=structuredClone(db.draft);stack=[];return edit()
  case 'category':if(d.cat===i)return;return switchView('dialog .tabs .on',()=>{d.cat=i;if(db.draft)draft();edit()})
  case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',choose31(i?d.dst:d.src,i?'dest':'src',i?d.src:-1))
@@ -1357,12 +1481,12 @@ function gesture(target){
   if(target.closest('.step,.qty'))return
   return ['category',d.cat,3,$('#rows'),$('dialog .tabs')]
  }
- if(!main.querySelector('nav')||target.closest('.picks'))return
- if(page===2&&tabs)return ['loantab',loanTab,4,$('.columns'),tabs]
+ if(!main.querySelector('nav')||target.closest('.picks,select,.scopeFilters,input,textarea'))return
+ if(page===2&&tabs?.matches('.loanTabs'))return ['loantab',loanTab,4,$('.columns'),tabs]
  if(page===1&&target.closest('.cashSub'))return ['tab',tab,4,$('.columns'),$('.cashSub .tabs')]
  if(page===1&&tab===1&&(tabs||target.closest('.denoms')))return ['cat',cat,3,$('.denoms'),$('.columns .tabs')]
  if(page===1&&tab===3&&tabs)return ['period',period,3,$('.columns'),$('.columns .tabs')]
- return ['page',page,4,$('.screen'),$('nav')]
+ return ['page',dockPages().indexOf(page),4,$('.screen'),$('nav')]
 }
 // Build just the neighbouring view off-screen without touching a draft or saving.
 function neighbor(g,index){
@@ -1375,7 +1499,7 @@ function neighbor(g,index){
  }
  const holder=document.createElement('div'),old=[tab,cat,period,page,loanTab]
  try{
-  if(g.kind==='page')page=index
+  if(g.kind==='page')page=dockPages()[index]
   else if(g.kind==='loantab')loanTab=index
   else if(g.kind==='tab')tab=index
   else if(g.kind==='cat')cat=index
@@ -1418,7 +1542,7 @@ function finish(g,commit){
  g.view.style.translate=''
  g.frame.replaceWith(g.view)
  if(!g.view.isConnected)return
- if(go)act(g.kind+':'+g.next)
+ if(go)act(g.kind+':'+(g.kind==='page'?dockPages()[g.next]:g.next))
  if(reduced.matches)return
  const view=go?$(g.kind==='range'?'.estimate':g.kind==='page'?'.screen':['cat','boxUnit'].includes(g.kind)?'.denoms':g.kind==='category'?'#rows':'.columns'):g.view
  const indicator=go?$(g.kind==='page'?'nav .on':g.kind==='loantab'?'main .tabs .on':g.kind==='tab'?'.cashSub .on':['category','range'].includes(g.kind)?'dialog .tabs .on':'.columns .tabs .on'):g.indicator
@@ -1504,8 +1628,8 @@ document.addEventListener('pointerup',e=>{
 })
 document.addEventListener('click',e=>{if(pressed&&e.detail){pressed=false;return}const b=e.target.closest('[data-act]');if(b){
  const k=shortcuts.findIndex(x=>x[2]===b.dataset.act)
- if(k>=0&&!sub&&!dlg.open&&page===0){
- pref().recent=[k,...(pref().recent||[]).filter(n=>n!==k)].slice(0,4);put('prefs')
+ if(k>=0&&!sub&&!dlg.open&&b.closest('.homeActions')){
+ saveTileOrder('recent',[k,...tileOrder('recent').filter(n=>n!==k)].slice(0,4));put('prefs')
  }
  act(b.dataset.act)
 }})
@@ -1534,7 +1658,7 @@ connect((state,other)=>{
   return
  }
  if(guestMode()){db={};page=3;render();return}
- if(!initialized){initialized=true;if(sessionStorage.getItem(privacyState)&&localStorage.getItem(credentialKey)){sub='display';hidden=true;trail=[['',0]];manageWake()}weather();setInterval(weather,600000)}
+ if(!initialized){initialized=true;if(sessionStorage.getItem(privacyState)&&localStorage.getItem(credentialKey)){sub='display';hidden=true;trail=[['',0]];manageWake()}weather();if(!document.hidden)weatherTimer=setInterval(weather,600000)}
 
  if(state!==undefined)db=state??{boxes:['主要保管箱','臨時保管箱'].map((name,color)=>({name,color,q:zero(),goal:0})),goal:0,last:0,draft:null,created:now(),log:[]}
  if(state!==undefined){
@@ -1546,6 +1670,7 @@ connect((state,other)=>{
  }
  if(['boxView','boxLog'].includes(sub)&&!db.boxes[box31]){sub='';trail=[];page=1}
  if(sub==='person'&&!L().people[person]){sub='';trail=[];page=2}
+ if(page===1||page===2)financePage=page
  if(other?.prefs&&sub==='display')manageWake()
  if(!sub?.startsWith('item')&&sub!=='inventory'&&sub!=='audit'||!document.querySelector('#inventoryPanel'))render()
  inventoryView.resume()
