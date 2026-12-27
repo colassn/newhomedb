@@ -58,6 +58,7 @@ function cashHeader32(all){
  return `<div class="ledgerHead cashHead">
   <div class="flex"><b>全部現金</b>${btn('trendOverview',mark31('chart-no-axes-combined')+'走勢','link')}</div>
   ${loanValue(all)}
+  ${btn('contents5:-1',mark31('banknote')+counts5(allUnits5())+I('chevron-right'),'seeCoins5')}
   <div class="ledgerPair"><div><small>今日收入</small><b>＋ ${money(income)}</b></div><div><small>今日支出</small><b>− ${money(expense)}</b></div></div>
  </div>
  <label class="cashSource">${boxIcon(selected)}<span>使用保管箱</span>
@@ -140,7 +141,7 @@ async function refresh31(){
 }
 
 let reg31,checking31=false,updateState31=''
-function versionLabel31(){return 'PersonalOS 4.1.1'+(updateState31?' · '+updateState31:'')}
+function versionLabel31(){return 'PersonalOS 5.0'+(updateState31?' · '+updateState31:'')}
 function showVersion31(text){
  updateState31=text
  const label=document.getElementById('version31')

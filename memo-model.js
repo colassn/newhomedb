@@ -6,6 +6,9 @@ globalThis.MemoModel=(()=>{
   if(!m||!Array.isArray(m.items)||m.items.some(x=>!x||typeof x.text!=='string'||!validTime(x.at)||
    ['general','pinned'].some(k=>k in x&&typeof x[k]!=='boolean')||(x.id!==undefined&&(typeof x.id!=='string'||!x.id))||(x.done!=null&&x.done!==0&&!validTime(x.done)))||
    (m.draft!=null&&(typeof m.draft.text!=='string'||m.draft.itemId!=null&&typeof m.draft.itemId!=='string')))throw Error('invalid memos')
+  for(const x of [...m.items,...(m.draft?[m.draft]:[])]){
+   if(['tags','folder'].some(k=>k in x&&(typeof x[k]!=='string'||x[k].length>(k==='tags'?140:40)))||'important' in x&&typeof x.important!=='boolean')throw Error('invalid memo details')
+  }
   if(new Set(m.items.map(key)).size!==m.items.length)throw Error('duplicate memo id')
   return m
  }
@@ -28,7 +31,10 @@ globalThis.MemoModel=(()=>{
    let x
    if(b&&l&&r){
     x={...r}
-    for(const field of ['text','done','pinned','general'])if(field in b||field in l||field in r)x[field]=resolve(id+'-'+field,b[field],l[field],r[field])
+    for(const field of ['text','done','pinned','general','tags','folder','important'])if(field in b||field in l||field in r){
+     const value=resolve(id+'-'+field,b[field],l[field],r[field])
+     if(value===undefined)delete x[field];else x[field]=value
+    }
    }else x=resolve(id,b,l,r)
    if(x)items.push(x)
   }

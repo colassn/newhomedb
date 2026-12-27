@@ -77,9 +77,9 @@ function boundary(){
 let analysisBox=-1
 let page=0,sub='',person=-1,loanTab=0
 // Keep numeric page IDs used by existing shortcuts, links and saved positions.
-const pages=['PersonalOS','財務','財務','備忘錄','更多']
+const pages=['PersonalOS','現金與保管箱','借還款','備忘錄','更多']
 const secondary={activity:'近期活動',itemsHome:'物品',itemFind:'找物品',itemTake:'取用',itemBack:'歸位',itemCheck:'盤點',itemMore:'更多',itemPlaces:'位置管理',itemTags:'實體標籤',itemSync:'同步狀態',inventory:'快速登記',audit:'操作紀錄',boxLog:'保管箱紀錄',boxView:'保管箱詳情',sync:'備忘同步',preferences:'功能與私隱',backup:'備份及還原',settings:'設定',appearance:'外觀與動態',security:'帳戶與安全',cashset:'現金設定',library:'功能庫',clock:'時鐘與秒錶',display:'展示模式',weather:'香港天氣',person:'個人明細',layout:'首頁配置',search:'搜尋'}
-const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[6,9,7,8],theme:'light'}}
+const modules={loans:{people:[],events:[],plans:[]},memos:{items:[]},prefs:{order:[0,1,2,3,4,5],quick:[7,9,6,8],theme:'system'}}
 const pref=()=>modules.prefs
 const darkMode=matchMedia('(prefers-color-scheme:dark)')
 const isDark=()=>((sub==='display'&&pref().displaySystem!==false)||pref().theme==='system')?darkMode.matches:pref().theme==='dark'
@@ -101,6 +101,7 @@ function render(root=main){
  if(!db)return
  if(root===main){
  document.documentElement.classList.toggle('dark',isDark())
+ document.documentElement.classList.toggle('snow5',!!pref().paper5)
  document.documentElement.classList.toggle('still',!!pref().still)
  document.documentElement.style.fontSize=['100%','115%','130%'][pref().typeScale]||''
  document.documentElement.classList.toggle('largeText',pref().typeScale>0)
@@ -130,8 +131,10 @@ function render(root=main){
  if(root===main){
   restoreSwitches(switches);homeSize();syncHistory();updateDevices()
   if(sub==='preferences')showDeviceStatus()
-  scheduleClock()
-  if(sub==='display'||sub==='weather')fetchWarnings()
+  scheduleClock();versions5.schedule()
+  if(sub==='display'||sub==='weather'||!sub&&page===0)fetchWarnings()
+  if(sub==='backup')versions5.list()
+  if(!sub&&!page&&$('.screen .hi5 b'))$('.screen .hi5 b').innerHTML=hello5()
  }
 }
 let trail=[],positions=[0,0,0,0,0]
@@ -250,7 +253,7 @@ document.addEventListener('pending-sync',()=>{
  if(status)status.textContent=syncLabel()
 })
 function backupPage(){
- return '<h2>資料備份</h2><p class="info">檔案包含私人資料，請妥善保管。還原前會先核對各項數量，不會自動提交。</p>'+btn('export','下載備份','line')+btn('import','選擇備份檔案','line')+'<input type="file" hidden style="display:none" id="backupFile" accept=".json">'+errorSlot
+ return '<h2>資料備份</h2><p class="info">檔案包含私人資料，請妥善保管。還原前會先核對各項數量，不會自動提交。</p>'+btn('export','下載備份','line')+btn('import','選擇備份檔案','line')+'<input type="file" hidden style="display:none" id="backupFile" accept=".json">'+errorSlot+historyControls5()
 }
 function exportCopy(raw=backupPayload()){
  const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}))
@@ -293,6 +296,11 @@ function validateCopy(raw){
   })
   if(x.draft?.itemId?!x.items.some(m=>m.id===x.draft.itemId):x.draft?.id!=null&&!x.items.some(m=>m.at===x.draft.id))delete x.draft
   data[k]=JSON.stringify(x)
+ }
+ if(k==='prefs'){
+  if(x.links5!=null&&(!Array.isArray(x.links5)||x.links5.some(r=>!r||typeof r.key!=='string'||typeof r.name!=='string'||!['box','person','item','page'].includes(r.kind)||r.anchor!=null&&typeof r.anchor!=='string')))throw Error()
+  if(x.nickname5!=null&&(typeof x.nickname5!=='string'||x.nickname5.length>18))throw Error()
+  if(x.frequency5!=null&&(!Array.isArray(x.frequency5)||x.frequency5.some(n=>!Number.isInteger(n)||n<0||n>255)))throw Error()
  }
  if(k==='prefs')for(const key of ['quick4','order4','recent4']){
   if(x[key]!==undefined&&(!Array.isArray(x[key])||!x[key].every(i=>Number.isInteger(i)&&shortcuts[i])))throw Error()
@@ -377,6 +385,11 @@ document.addEventListener('change',async e=>{
  if(file.size>9000000)throw Error()
  const raw=await file.text()
  if(!picker.isConnected||!db||dlg.open||sub!=='backup')return
+ previewRestore5(raw)
+ }catch(error){forgetRestore();failForm(error.message==='scope'?'備份來源不符，不會混合本機、測試及正式資料。':'無法核對備份格式或帳目，未有改動資料。')}
+})
+function previewRestore5(raw){
+ forgetRestore()
  restoreData=validateCopy(raw)
  const payload=JSON.parse(raw)
  restoreLegacy=payload.source===undefined
@@ -390,8 +403,7 @@ document.addEventListener('change',async e=>{
  const summary=(cash?line('庫存總額',money(total())+' → '+money(cash.boxes.reduce((n,b)=>n+sum(b.q),0))):'')+(loans?line('每月訂閱',L().plans.length+' → '+loans.plans.length):'')
  layer='restore'
  sheet('匯入前核對','<small>備份於 '+time(payload.created)+' · 現有 → 還原後</small>'+legacy+(filtered?'<p>已略過 '+filtered+' 項過期或無法確認的舊備忘。</p>':'')+effects+summary+'<p class="info">先下載目前帳簿。下一步確認後才會取代資料。</p>'+errorSlot,btn('finish','取消','secondary')+btn('restore','下載目前備份','primary'))
- }catch(error){forgetRestore();failForm(error.message==='scope'?'備份來源不符，不會混合本機、測試及正式資料。':'無法核對備份格式或帳目，未有改動資料。')}
-})
+}
 function prepareRestore(){
  if(layer!=='restore'||!restoreData)return
  try{
@@ -488,25 +500,25 @@ function settingsPage(){
  if(sub==='preferences')return preferencesPage()
  if(sub==='backup')return backupPage()
  if(sub==='sync')return syncPage()
- if(sub==='appearance')return '<h2>主題</h2>'+buttons(['跟隨系統','淺色','深色'],['system','light','dark'].indexOf(pref().theme),'theme')+toggle('still','減少動態效果',pref().still)+'<h2>文字大小</h2>'+buttons(['標準','大','特大'],pref().typeScale||0,'typeScale')+'<h2>主題顏色</h2>'+['松綠','海藍','葡萄紫'].map((x,i)=>line(x,pref().accent===['#096754','#1d60cd','#7844bf'][i]?'✓':'','accent:'+i)).join('')
- if(sub==='security')return privateSettings()
+ if(sub==='appearance')return '<h2>主題</h2>'+buttons(['跟隨系統','淺色','深色'],['system','light','dark'].indexOf(pref().theme),'theme')+toggle('still','減少動態效果',pref().still)+'<h2>文字大小</h2>'+buttons(['標準','大','特大'],pref().typeScale||0,'typeScale')+'<h2>淺色背景</h2>'+buttons(['米白','純白'],pref().paper5?1:0,'paper5')+'<h2>主題顏色</h2>'+['松綠','海藍','葡萄紫'].map((x,i)=>line(x,pref().accent===['#096754','#1d60cd','#7844bf'][i]?'✓':'','accent:'+i)).join('')
+ if(sub==='security')return privateSettings()+line('本機裝置驗證',localStorage.getItem(credentialKey)?'已設定':'選用','open:preferences')+btn('lock5',mark31('shield')+'顯示隱私時鐘','line')
  if(sub==='cashset')return '<h2>大額提示門檻（HK$）</h2><input aria-label="大額提示門檻（港幣）" id="limit" inputmode="decimal" value="'+(db.limit||50000)/100+'"><small id="err"></small>'+btn('limit','儲存','line')+btn('goal:-1','總儲蓄目標','line')
  return settings31()+btn('open:itemsHome','物品','line')+btn('open:audit','操作紀錄','line')
 }
 function extra(){
  if(sub==='boxLog')return boxLog312()
  if(sub==='boxView')return vaultPage()
- if(sub==='layout')return layout()
+ if(sub==='layout')return '<div class="arrange5">'+arrange5()+layout()+'</div>'
  if(sub==='library')return libraryPage()
  if(sub==='activity')return activityPage()
- if(sub==='search')return '<input id="find" aria-label="搜尋" placeholder="搜尋功能、人物、備忘或保管箱"><section id="matches">'+results('')+'</section>'
+ if(sub==='search')return '<input id="find" aria-label="搜尋" placeholder="搜尋功能、人物、備忘或保管箱">'+btn('findItem5',mark31('box')+'用關鍵字找物品及位置','line')+'<section id="matches">'+results('')+'</section>'
  if(['clock','weather','display'].includes(sub))return displayPage()
  if(sub==='person')return personPage()
  return settingsPage()
 }
 function results(q){
  const match=s=>s.toLowerCase().includes(q.trim().toLowerCase())
- return [...shortcuts.map(([x,_,cmd])=>[x,'功能',cmd]),...db.boxes.map((b,i)=>[b.name,'保管箱','vault:'+i]),...modules.loans.people.map((x,i)=>[x.name,'借還','person:'+i]),...modules.memos.items.map((x,i)=>[x.text,'備忘','note:'+i])].filter(([x])=>match(x)).map(([x,k,c])=>line(esc(x),k,c)).join('')||'<small>找不到結果</small>'
+ return [...shortcuts.map(([x,_,cmd])=>[x,'功能',cmd]),...db.boxes.map((b,i)=>[b.name,'保管箱','vault:'+i]),...modules.loans.people.map((x,i)=>[x.name,'借還','person:'+i]),...modules.memos.items.map((x,i)=>[x.text,'備忘','note:'+i,metaWords5(x)])].filter(([x,,,terms])=>match(terms||x)).map(([x,k,c])=>line(esc(x),k,c)).join('')||'<small>找不到結果</small>'
 }
 document.addEventListener('input',e=>{if(e.target.id==='find')$('#matches').innerHTML=results(e.target.value)})
 let sorting
@@ -547,7 +559,7 @@ function more(a,arg,i){
   layer='layout'
   return sheet('加入入口',shortcuts.map(([x],n)=>ids.includes(n)?'':btn('add:'+arg+'-'+n,x,'line')).join('')||'已加入全部入口')
  }
- case 'resetTiles':p.iconsOnly=false;saveTileOrder('order',[0,1,2,3,4,5]);saveTileOrder('quick',[6,9,7,8]);break
+ case 'resetTiles':p.iconsOnly=false;delete p.homeBlocks;delete p.dockOrder;saveTileOrder('order',[0,1,2,3,4,5]);saveTileOrder('quick',[6,9,7,8]);break
  default:return moduleAction(a,arg,i)
  }
  syncPref()
@@ -646,7 +658,7 @@ function saveForm(){
  saveDraftModule('loans')
  }
  if(layer==='note'){
- modules.memos.draft={text:$('#memo').value,general:$('#kind31')?.getAttribute('aria-pressed')==='true',id:modules.memos.items[noteIndex]?.at,itemId:modules.memos.items[noteIndex]?.id}
+ modules.memos.draft={...meta5(),text:$('#memo').value,general:$('#kind31')?.getAttribute('aria-pressed')==='true',id:modules.memos.items[noteIndex]?.at,itemId:modules.memos.items[noteIndex]?.id}
  saveDraftModule('memos')
  }
 }
@@ -904,6 +916,7 @@ async function moduleAction(a,arg,i){
  body+=line('截至本月累計尚欠',money(cumulativeDue(p)))
  return previewLoan(next,waive?'豁免':'訂閱收款',body)}
  case 'returnFields':case 'clearFields':return resumeFields(a==='clearFields')
+ case 'important5':importantOnly5=!importantOnly5;return chooseMemoGroup(memoGroup)
  case 'memoGroup':return chooseMemoGroup(i)
  case 'moreMemos':memoLimit+=50;$('#memoList').innerHTML=memoList();return
  case 'allnotes':layer='allnotes';return sheet('全部備忘',allMemoRows(),btn('finish','完成','primary'))
@@ -913,7 +926,7 @@ async function moduleAction(a,arg,i){
  const idx=modules.memos.items.findIndex(x=>draft.itemId?x.id===draft.itemId:x.at===draft.id)
  moduleAction('note','',idx);$('#memo').value=draft.text;$('#chars31').textContent=draft.text.length+' / 4000';if(draft.general!=null)setKind31(draft.general);return}
  case 'note':if(modules.memos.draft&&layer!=='resumeMemo'){layer='recover';return sheet('未完成嘅備忘','選擇要保留嘅內容。',btn('restartNote:'+(arg??''),'放棄並重開','secondary')+btn('resumeNote','繼續草稿','primary'))}
- noteIndex=Number.isInteger(i)?i:-1;layer='note';return sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記下什麼？">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+kindPicker312(!!modules.memos.items[i]?.general)+'<small id="chars31"></small></div>'+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'))
+ noteIndex=Number.isInteger(i)?i:-1;const old5=layer==='resumeMemo'?modules.memos.draft:modules.memos.items[i];layer='note';sheet(noteIndex<0?'新增備忘':'編輯備忘','<div class="write31"><textarea maxlength="4000" aria-label="備忘內容" id="memo" placeholder="想記下什麼？">'+esc(modules.memos.items[i]?.text||'')+'</textarea>'+kindPicker312(!!modules.memos.items[i]?.general)+'<small id="chars31"></small></div>'+editMeta5(old5||{})+errorSlot,btn('storeNote:'+(Number.isInteger(i)?i:-1),'儲存','primary'));bindLinks5(i);return
  case 'kind31':{if(($('#kind31').getAttribute('aria-pressed')==='true')!==(i===1)){setKind31(i===1);saveForm()}return}
  case 'storeNote':case 'pin':case 'done':{
  if(a==='storeNote'&&layer!=='note')return
@@ -926,11 +939,14 @@ async function moduleAction(a,arg,i){
  clearTimeout(draftTimer);delete m.draft
  if(i<0)m.items.unshift({id:crypto.randomUUID(),text,at:now(),done:0})
  else m.items[i].text=text
- m.items[Math.max(0,i)].general=$('#kind31').getAttribute('aria-pressed')==='true'
+ const changed=m.items[Math.max(0,i)]
+ changed.general=$('#kind31').getAttribute('aria-pressed')==='true'
+ for(const key of ['folder','tags','important'])delete changed[key]
+ Object.assign(changed,meta5())
  }
- const ok=await submitChange(()=>put('memos',m))
+ const ok=await submitChange(()=>persistNote5(m,i,a))
  if(ok){
- if(a==='storeNote'&&i<0){memoGroup=0;memoFilter='';memoLimit=50}
+ if(a==='storeNote'&&i<0){memoGroup=0;memoFilter='';memoLimit=50;folder5='';importantOnly5=false}
  modules.memos=m;close()
  if(a==='pin'){
   const pin=$('[data-act="pin:'+i+'"]')
@@ -956,7 +972,8 @@ function tick(){
    render()
   }
   if(sub==='display'&&(hidden||!showWatch31))updateDial(current)
-  if(sub==='weather'||sub==='display'&&second%60===0)fetchWarnings()
+  if(sub==='weather'||(!sub&&page===0||sub==='display')&&second%60===0)fetchWarnings()
+  if(!page&&!sub&&$('.hi5 b'))$('.hi5 b').innerHTML=hello5()
  }
  const sw=$('#watch');if(sw&&running)sw.textContent=watch()
 }
@@ -966,7 +983,7 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden||!db)return
  if(initialized&&!guestMode())weatherTimer=setInterval(weather,600000)
  clockSecond=undefined;tick();scheduleClock()
- if(!guestMode()&&(sub==='display'||sub==='weather'))fetchWarnings()
+ if(!guestMode()&&(sub==='display'||sub==='weather'||!sub&&!page))fetchWarnings()
  if(!guestMode()&&(!observed||now()-observed.at>600000))weather()
 })
 
@@ -993,7 +1010,7 @@ function scheduleClock(){
  const midnight=day-((now()+28800000)%day)
  const ordinary=calendarDay===date(now())||$('#inventoryPanel')?midnight+20:2500
  const delay=watching?40:active?Math.max(30,1000-now()%1000):
-  sub==='weather'?Math.min(ordinary,60000-now()%60000+20):ordinary
+  (sub==='weather'||!page&&!sub)?Math.min(ordinary,60000-now()%60000+20):ordinary
  tickTimer=setTimeout(()=>{tick();scheduleClock()},delay)
 }
 document.addEventListener('session-locked',()=>{
@@ -1331,7 +1348,8 @@ function act(command){if(busy||!db)return
  const [a,arg]=command.split(':'),i=+arg
  if(dlg.open&&['digit','key','preset','fullDebt','color','periodStep','unpick','friend','newFriend','allocate'].includes(a))resetError()
  if(maskedDisplay()&&!['mask','full','exit','back','refresh'].includes(a))return
- if(guestMode()&&!(a==='open'&&arg==='sync')&& !['memoGroup','moreMemos','undo312','pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
+ if(guestMode()&&!(a==='open'&&arg==='sync')&& !['memoGroup','important5','moreMemos','undo312','pending','sync','diff','local','remote','dropMemo','discardMemo','back','note','done','pin','kind31','allnotes','resumeNote','restartNote','storeNote','close','finish','forget','retain','continueEdit'].includes(a))return
+ if(localActions5.has(a))return personalAction5(a,arg,i)
  switch(a){
  default:return more(a,arg,i)
  case 'nextCashRows':cashRowsShown+=40;return render()
@@ -1481,7 +1499,7 @@ function gesture(target){
   if(target.closest('.step,.qty'))return
   return ['category',d.cat,3,$('#rows'),$('dialog .tabs')]
  }
- if(!main.querySelector('nav')||target.closest('.picks,select,.scopeFilters,input,textarea'))return
+ if(!main.querySelector('nav')||target.closest('.picks,select,input,textarea'))return
  if(page===2&&tabs?.matches('.loanTabs'))return ['loantab',loanTab,4,$('.columns'),tabs]
  if(page===1&&target.closest('.cashSub'))return ['tab',tab,4,$('.columns'),$('.cashSub .tabs')]
  if(page===1&&tab===1&&(tabs||target.closest('.denoms')))return ['cat',cat,3,$('.denoms'),$('.columns .tabs')]
@@ -1568,6 +1586,7 @@ document.addEventListener('pointerdown',e=>{
  const b=e.target.closest('[data-act]')
  point={id:e.pointerId,x:e.clientX,y:e.clientY,b,start:e.timeStamp,route:gesture(e.target),grip:dlg.open&&e.target.closest('dialog header,dialog')&&!b&&e.clientY>=dlg.getBoundingClientRect().top&&e.clientY<=dlg.getBoundingClientRect().top+65}
  if(b&&!sub&&!dlg.open&&b.closest('.minor,.actions,.ops')&&$('nav .add'))timer=setTimeout(()=>{pressed=true;quick()},520)
+ if(b?.closest(':is(.homeActions,.suggested5) [data-sid]'))timer=setTimeout(()=>shortHold5(b),510)
  if(b?.dataset.act==='exit')timer=setTimeout(()=>{pressed=true;act('exit')},600)
  if(!b&&!page&&!sub&&!dlg.open)timer=setTimeout(()=>{pressed=true;openPage('layout')},600)
  if(b?.dataset.act.startsWith('plus:'))timer=setTimeout(()=>{pressed=true;act(b.dataset.act);repeat=setInterval(()=>act(b.dataset.act),160)},460)
@@ -1627,10 +1646,7 @@ document.addEventListener('pointerup',e=>{
  }
 })
 document.addEventListener('click',e=>{if(pressed&&e.detail){pressed=false;return}const b=e.target.closest('[data-act]');if(b){
- const k=shortcuts.findIndex(x=>x[2]===b.dataset.act)
- if(k>=0&&!sub&&!dlg.open&&b.closest('.homeActions')){
- saveTileOrder('recent',[k,...tileOrder('recent').filter(n=>n!==k)].slice(0,4));put('prefs')
- }
+ recentAction5(b)
  act(b.dataset.act)
 }})
 let initialized=false

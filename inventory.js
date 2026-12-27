@@ -1,6 +1,6 @@
 const inventoryView=(()=>{
  const api='https://script.google.com/macros/s/AKfycbyXdKF0LO7tTwGNBWNOew5UPVjvRMd1JFrUn7ud05qnXxTCsA58TM4qRfoFoD3eMlit/exec' // 部署後填入受信任的 HTTPS API 根網址
- let item='',epoch=0
+ let item='',epoch=0,selected5=''
  let recent=null,filterText='',scopeMode=0,locationName='',question=null
  function ask(title,explanation,yes='確定'){
   if(dlg.open||!db||guestMode()||maskedDisplay())return Promise.resolve(false)
@@ -18,13 +18,139 @@ const inventoryView=(()=>{
   if(origin?.isConnected)origin.focus({preventScroll:true})
   resolve(confirmed&&scope===epoch)
  }
- function resetFind(){filterText=locationName='';scopeMode=0}
+ function resetFind(){selected5='';filterText=locationName='';scopeMode=0}
  document.addEventListener('session-locked',()=>{resetFind();answer(false)})
+// A cached owner read is separate from the server revision. Replay only
+ // explicitly submitted commands, with their original version and operation ID.
+ let replaying5=null,refreshQueue5
+ const itemStore5=(scope,key,change)=>deviceData5.transact(scope,'items-'+key,change)
+ const scope5=()=>deviceData5.owner()
+ function remember5(rows){
+  const owner=scope5()
+  if(owner&&Array.isArray(rows))itemStore5(owner,'latest',()=>({at:Date.now(),rows})).catch(()=>{})
+  return rows
+ }
+ async function pending5(root){
+  const scope=scope5()
+  if(!scope||!root?.isConnected)return
+  try{
+   const saved=await itemStore5(scope,'queued')||[]
+   if(!root.isConnected||scope!==scope5())return
+   const expanded=new Set([...root.querySelectorAll('.outbox5 details[open]')].map(x=>x.dataset.operation))
+   root.querySelector('.outbox5')?.remove()
+   if(!saved.length)return
+   const bar=node(root,'aside');bar.className='outbox5';root.prepend(bar)
+   node(bar,'strong','這台裝置有 '+saved.length+' 筆物品操作待確認')
+   for(const task of saved){
+    const row=node(bar,'details')
+    row.dataset.operation=task.payload.id
+    row.open=expanded.has(task.payload.id)
+    node(row,'summary',(task.payload.patch?.名稱||'庫存操作')+' · '+(task.error||'等待網路'))
+    node(row,'p',time(task.at)+' · 尚未列入下方已確認庫存。')
+    if(task.payload.patch)for(const [k,v] of Object.entries(task.payload.patch))node(row,'p',k+'　'+photoLabel5(k,v))
+    if(task.payload.operations)for(const op of task.payload.operations)node(row,'p',op.action+' × '+op.amount)
+    if(task.error){
+     button(row,'保留本機副本',()=>exportCopy(JSON.stringify(task)))
+     button(row,'我已核對，移除待確認操作',async()=>{
+      if(!await ask('移除待確認操作？','只移除這筆尚未確認的本機操作。正式紀錄不會變更。','移除'))return
+      await itemStore5(scope,'queued',xs=>(xs||[]).filter(x=>x.payload.id!==task.payload.id))
+      pending5(root)
+     })
+    }
+   }
+   button(bar,'重新核對',()=>replay5(true))
+  }catch{}
+ }
+ async function enqueue5(payload,root){
+  const scope=scope5()
+  if(!scope)throw Error('請重新登入')
+  const task={payload,at:Date.now(),error:''}
+  await itemStore5(scope,'queued',(xs=[])=>xs.some(x=>x.payload.id===payload.id)?xs:xs.concat(task))
+  if(scope!==scope5())return
+  clearPending()
+  if(!root.isConnected)return
+  root.inert=false;editing=null
+  root.replaceChildren()
+  node(root,'p','已保留在這台裝置，尚未同步。連線後會核對原操作與版本。')
+  await pending5(root)
+  button(root,'返回物品管理',()=>{if(trail.at(-1)?.[0]==='itemsHome')backPage();else openPage('itemsHome')})
+  if(navigator.onLine)replay5()
+ }
+ async function replay5(manual=false){
+  const scope=scope5(),current=epoch
+  if(!scope||!navigator.onLine||replaying5)return
+  replaying5=scope
+  try{
+   const tasks=await itemStore5(scope,'queued')
+   // A pending conflict needs an explicit decision. Leave its controls and focus intact.
+   if(!tasks?.length||(!manual&&tasks.every(task=>task.error)))return
+   let changed=false
+   for(const task of tasks){
+    if(!navigator.onLine||scope!==scope5()||epoch!==current)break
+    if(task.error&&!manual)continue
+    const body=task.payload
+    try{
+     await request(body.operations?'/batch':'/items',body)
+     if(scope!==scope5()||epoch!==current)return
+     await itemStore5(scope,'queued',xs=>(xs||[]).filter(x=>x.payload.id!==body.id))
+     changed=true
+    }catch(err){
+     await itemStore5(scope,'queued',xs=>(xs||[]).map(x=>x.payload.id===body.id?{...x,error:err.status===409?'版本衝突，請核對':'未確認，請重試'}:x))
+     if(err.status!==409)break
+    }
+   }
+   if(scope!==scope5()||current!==epoch)return
+   if(changed)await getItems().catch(()=>{})
+   const root=document.querySelector('#inventoryPanel')
+   if(!root)return
+   if(changed&&!root.dataset.dirty&&!root.querySelector('form,input:focus,details[open]')&&!dlg.open){
+    if(root.dataset.page==='inventory'){
+     root.replaceChildren();node(root,'p','已確認物品操作。試算表狀態請到同步狀態查看。')
+     button(root,'物品管理',()=>openPage('itemsHome'))
+    }else await load(root,root.dataset.page)
+   }
+   pending5(root)
+  }catch{}finally{replaying5=null}
+ }
+ function recheck5(){
+  clearTimeout(refreshQueue5)
+  if(!navigator.onLine||!scope5())return
+  refreshQueue5=setTimeout(()=>replay5(),350)
+ }
+ addEventListener('online',recheck5)
+ document.addEventListener('session-locked',()=>{clearTimeout(refreshQueue5)})
+ async function cached5(root,page,seq){
+  const scope=scope5()
+  if(!scope)return
+  const last=await itemStore5(scope,'latest').catch(()=>null)
+  if(!root.isConnected||scope!==scope5()||root.dataset.seq!==seq)return
+  const rows=last?.rows||[]
+  root.replaceChildren()
+  const state=node(root,'p',(last?'離線 · 上次確認於 '+time(last.at):'離線 · 還沒有本機庫存副本')+'。連線後請重新核對庫存。')
+  state.className='notice'
+  recovery(root,page);pending5(root)
+  if(page==='inventory'){
+   if(editing&&!rows.length)return
+   return register(root,rows)
+  }
+  if(page==='itemsHome'){
+   resetTag();editing=null;item=''
+   if(last)inventoryHome(root)(rows)
+   else button(root,'快速登記',()=>openPage('inventory'))
+  }else if(page==='itemFind'&&last)find(root,rows)
+  else if(['itemTake','itemBack','itemCheck'].includes(page)&&last)stock(root,page,filterScope5(root,active(rows)))
+  else if(page==='itemMore')links(root,[['inventory','快速登記'],['itemCheck','盤點']])
+  else node(root,'p','這個操作需要連線後使用。')
+  button(root,'重新讀取',()=>load(root,page))
+ }
+
+ const filterScope5=(root,rows)=>scope(root,rows)
  function getItems(){
   const owner=window.inventoryScope?.()
   if(!owner)return Promise.reject(Error('請先登入'))
+  if(!navigator.onLine)return itemStore5(scope5(),'latest').then(v=>v?.rows||[])
   if(recent?.owner===owner&&Date.now()<recent.until)return recent.value
-  const slot={owner,until:Date.now()+15000,value:request('/items')}
+  const slot={owner,until:Date.now()+15000,value:request('/items').then(rows=>owner===window.inventoryScope?.()?remember5(rows):[])}
   recent=slot
   slot.value.then(()=>{if(recent===slot)recent=null},()=>{if(recent===slot)recent=null})
   return slot.value
@@ -106,9 +232,9 @@ const inventoryView=(()=>{
     node(summary,'strong',e.name||e.itemId)
     node(summary,'b',e.type)
     node(d,'p',e.source+' · '+(e.result==='失敗'?e.error:'已儲存')+' · '+(e.delivery?.done?'已同步':'待同步')+' '+(e.note||''))
-    for(const [k,v] of Object.entries(e.changes||{}))node(d,'p',k+'　'+JSON.stringify(v.舊)+' → '+JSON.stringify(v.新))
+    for(const [k,v] of Object.entries(e.changes||{}))node(d,'p',k+'　'+JSON.stringify(photoLabel5(k,v.舊))+' → '+JSON.stringify(photoLabel5(k,v.新)))
     button(d,'只看這件物品',()=>{item=e.itemId;draw()})
-    d.ontoggle=()=>{if(d.open&&!d.querySelector('pre'))node(d,'pre',JSON.stringify(e,null,2))}
+    d.ontoggle=()=>{if(d.open&&!d.querySelector('pre'))node(d,'pre',JSON.stringify(e,photoLabel5,2))}
    }
    resultCount.textContent='共 '+count+' 筆'
    if(!count)node(list,'p','沒有符合的紀錄')
@@ -228,6 +354,9 @@ const inventoryView=(()=>{
    const {id}=pending
    const payload={id,entry:pending.entry,tagId:pending.tagId||null,...q}
    if(!q.operations&&!q.itemId)payload.itemId=id
+   if(!navigator.onLine&&(q.operations||q.patch)){
+    await enqueue5(payload,root);return
+   }
    const result=await request(q.operations?'/batch':'/items',payload)
    if(owner!==pendingKey)return
    clearPending()
@@ -247,6 +376,114 @@ const inventoryView=(()=>{
   button(alert,'用原操作 ID 重試',()=>submit(root,q,()=>load(root,page)))
   button(alert,'已核對，放棄重試',()=>{clearPending();load(root,page)})
  }
+// Capture a small re-encoded JPEG. Avoid retaining metadata or the source file.
+ function safePhoto(value){
+  return typeof value==='string'&&value.length<=20000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(value)
+ }
+ function attachImage(extra,a){
+  const zone=node(extra,'section');zone.className='photo5'
+  let image=safePhoto(a.照片)?a.照片:'',ticket=0,loading=false
+  const preview=node(zone,'img');preview.alt='物品照片'
+  const input=field(zone,'選擇物品照片','','file')
+  input.accept='image/png,image/jpeg,image/webp'
+  const remove=button(zone,'移除照片',()=>{ticket++;image='';input.value='';status.textContent='';loading=false;show()})
+  const status=node(zone,'small','只儲存壓縮縮圖，原圖不會上傳。');status.setAttribute('role','status')
+  function show(){
+   preview.hidden=remove.hidden=!image
+   if(image)preview.src=image
+   else preview.removeAttribute('src')
+  }
+  input.onchange=async()=>{
+   const file=input.files[0]
+   if(!file)return
+   const id=++ticket
+   let bitmap
+   try{
+    loading=true;status.textContent='處理照片中…'
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>18*1024*1024)throw Error()
+    bitmap=await createImageBitmap(file)
+    if(ticket!==id||!zone.isConnected)return
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+    for(const side of [400,310,238,168,110]){
+     const scale=Math.min(1,side/Math.max(bitmap.width,bitmap.height))
+     canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale))
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+     const jpeg=canvas.toDataURL('image/jpeg',.76)
+     if(safePhoto(jpeg)){image=jpeg;status.textContent='已準備縮圖，儲存物品後生效。';show();return}
+    }
+    throw Error()
+   }catch{if(id===ticket){input.value='';status.textContent='無法讀取，請改用 18 MB 以內的 JPEG、PNG 或 WebP 圖片。'}}
+   finally{bitmap?.close();if(id===ticket)loading=false}
+  }
+  show()
+  return patch=>{
+   if(loading){status.textContent='照片仍在處理中，請稍候。';return false}
+   if(image!==(a.照片||''))patch.照片=image
+   return true
+  }
+ }
+ function itemDates5(form,obj,fields){
+  const details=node(form,'details');details.className='buy5'
+  node(details,'summary','照片、價格與保固')
+  const price=fields.原購價=field(details,'原購價（HK$）',obj.原購價??'')
+  price.inputMode='decimal'
+  const purchase=fields.購買日期=field(details,'購買日期',obj.購買日期??'','date')
+  const expires=fields.保固到期日=field(details,'保固到期日',obj.保固到期日??'','date')
+  const image=attachImage(details,obj)
+  const warning=node(details,'small');warning.setAttribute('role','alert')
+  return patch=>{
+   warning.textContent=''
+   if(price.value!==String(obj.原購價??'')&&price.value.trim()&&!/^\d{1,10}(\.\d{1,2})?$/.test(price.value.trim())){
+    details.open=true;price.focus();warning.textContent='原購價請填寫非負金額，最多兩位小數。';return false
+   }
+   if(purchase.value&&expires.value&&purchase.value>expires.value){
+    details.open=true;expires.focus();warning.textContent='保固到期日不可早於購買日期。';return false
+   }
+   if(!image(patch)){details.open=true;return false}
+   return true
+  }
+ }
+ function photoLabel5(k,v){return k==='照片'?(v?'已附照片':'無照片'):v}
+ function itemSummary5(d,a){
+  if(safePhoto(a.照片)){
+   const img=node(d,'img');img.className='itemPhoto5';img.src=a.照片;img.alt=a.名稱+' 的照片';img.loading='lazy'
+  }
+  if(a.原購價!==''&&a.原購價!=null)node(d,'p','原購價　HK$ '+a.原購價)
+  if(a.購買日期)node(d,'p','購買日期　'+a.購買日期)
+  if(a.保固到期日){
+   const left=(Date.parse(a.保固到期日)-Date.parse(date(now())))/day
+   const label=left<0?'已到期':left===0?'今天到期':'還有 '+left+' 天'
+   const line=node(d,'p','保固到期日　'+a.保固到期日+' · '+label)
+   if(left<=30)line.className='expiry5'
+  }
+ }
+
+ // Build a readable path without changing the existing location ID or tag contract.
+ function placeEditor5(form,pos){
+  if(pos.readOnly)return
+  const toggle=button(form,'分層填寫',()=>{
+   const opened=editor.hidden
+   editor.hidden=!opened
+   toggle.setAttribute('aria-expanded',String(opened))
+   toggle.textContent=opened?'收起分層':'分層填寫'
+   if(!opened){editor.replaceChildren();return}
+   const parts=pos.value.split('›').map(v=>v.trim())
+   const fields=['房間','櫃子','抽屜或層架'].map((title,i)=>{
+    const f=field(editor,title,i===2?parts.slice(i).join(' › '):parts[i]||'')
+    f.oninput=()=>{pos.value=fields.map(x=>x.value.trim()).filter(Boolean).join(' › ')}
+    return f
+   })
+   fields.find(f=>!f.value)?.focus()
+  })
+  const editor=node(form,'div')
+  editor.className=editor.id='placeSteps5';editor.hidden=true
+  toggle.className='placeToggle5'
+  toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',editor.id)
+  const label=pos.parentElement,row=document.createElement('div')
+  label.before(row);label.after(pos);row.append(label,toggle)
+  row.className='placeLabel5';label.htmlFor=pos.id='itemPosition5'
+  pos.oninput=()=>{if(!editor.hidden)toggle.click()}
+ }
  function register(root,items){
   const old=editing&&items.find(i=>i.key===editing)
   if(editing&&!old){node(root,'p','物品已變更，請返回重新選擇');return}
@@ -256,6 +493,7 @@ const inventoryView=(()=>{
   for(const name of new Set(items.map(i=>i.data.位置).filter(Boolean)))node(locations,'option').value=name
   if(place&&!old)pos.readOnly=true
   name.required=pos.required=true
+  placeEditor5(form,pos)
   const count=field(form,'數量',a.數量??1,'number')
   const countLabel=count.parentElement
   count.id='inventoryCount';countLabel.htmlFor=count.id
@@ -266,9 +504,9 @@ const inventoryView=(()=>{
    if(op<0)adjust.append(count)
   }
   count.min=1;count.required=true
+  const other={},checkDetails=itemDates5(form,a,other)
   const extra=node(form,'details');node(extra,'summary','更多資料')
-  const other={}
-  for(const k of ['別名','點算日期','類別','包裝袋','原購價','單位','備註'])other[k]=field(extra,k,a[k]??'')
+  for(const k of ['別名','點算日期','類別','包裝袋','單位','備註'])other[k]=field(extra,k,a[k]??'')
   for(const [k,options] of [['配件',['','是','否']],['狀況',['','佳','中','劣']]]){
    const select=other[k]=node(node(extra,'label',k),'select')
    options.forEach(x=>{node(select,'option',x||'未指定').value=x})
@@ -295,6 +533,7 @@ const inventoryView=(()=>{
     if(String(a[k]??'')===input.value&&k!=='配件')continue
     patch[k]=k==='配件'&&input.value?input.value==='是':input.value.trim()
    }
+   if(!checkDetails(patch))return
    const move=!!a.取用中&&a.位置!==patch.位置
    if(move&&!await ask('變更存放位置？','這件物品仍在取用中。原位置為 '+a.位置+'，新位置為 '+patch.位置+'。','變更位置'))return
    submit(root,{...(old?{itemId:old.key}:{}),version:old?.version||0,patch,confirmMove:move},async result=>{
@@ -335,16 +574,23 @@ const inventoryView=(()=>{
    for(const {key,data:a,version,last,synced,at,issue} of items){
     if(scopeMode===3?!a.已刪除:a.已刪除)continue
     if((scopeMode===1&&!a.在位)||(scopeMode===2&&!a.取用中)||(locationName&&a.位置!==locationName))continue
-    if(![a.名稱,a.別名,a.類別,a.位置,a.包裝袋].join(' ').toLocaleLowerCase().includes(needle))continue
+    if(selected5&&key!==selected5)continue
+    if(![a.名稱,a.別名,a.類別,a.位置,a.包裝袋,a.備註,a.保固到期日,a.購買日期].join(' ').toLocaleLowerCase().includes(needle))continue
     if(++hits>limit)continue
     const d=node(results,'details'),base={itemId:key,version}
     const title=node(d,'summary')
+    if(selected5===key)d.open=true
     if(typeof mark31==='function')node(title,'i').innerHTML=mark31(a.已刪除?'x':a.取用中?'arrow-up-right':'box')
+    if(safePhoto(a.照片)){
+     const el=title.querySelector('i')||node(title,'i')
+     el.replaceChildren();const image=node(el,'img');image.src=a.照片;image.alt='';image.loading='lazy'
+    }
     node(title,'strong',a.名稱)
     node(title,'small',a.已刪除?'已刪除':(a.位置||'位置未定')+' · '+(a.狀況||'未評估'))
     if(!a.已刪除)node(title,'b','在位 '+a.在位+' · 取用 '+a.取用中)
     node(d,'small','網站已儲存 · '+(issue?issue.error:synced?'試算表已同步 '+at:'試算表待同步'))
-    for(const k of ['別名','類別','包裝袋','原購價','單位','備註'])if(a[k]!==undefined&&a[k]!=='')node(d,'p',k+'　'+a[k])
+    itemSummary5(d,a)
+    for(const k of ['別名','類別','包裝袋','單位','備註'])if(a[k]!==undefined&&a[k]!=='')node(d,'p',k+'　'+a[k])
     button(d,'歷史紀錄',()=>{item=key;openPage('audit')})
     button(d,a.已刪除?'復原':'撤銷最近操作',()=>submit(root,{...base,action:a.已刪除?'復原':'撤銷',related:last},()=>load(root,'itemFind')))
     if(a.已刪除)continue
@@ -355,7 +601,7 @@ const inventoryView=(()=>{
    if(!hits)node(results,'p','找不到物品，請調整關鍵字、位置或狀態。')
    if(hits>limit)button(results,'顯示更多 · 還有 '+(hits-limit)+' 種',()=>{limit+=40;show()})
   }
-  search.oninput=()=>{limit=40;filterText=search.value;show()}
+  search.oninput=()=>{selected5='';limit=40;filterText=search.value;show()}
   places.onchange=()=>{limit=40;locationName=places.value;show();revealSelection(results)}
   show()
  }
@@ -473,6 +719,9 @@ const inventoryView=(()=>{
   root.dataset.page=page
   bindScope()
   try{
+   if(!navigator.onLine)return await cached5(root,page,seq)
+   pending5(root)
+   recheck5()
    if(page==='audit'){
     const events=await request('/history')
     if(current===epoch&&root.isConnected){root.replaceChildren();historyView(root,events)}
@@ -503,7 +752,7 @@ const inventoryView=(()=>{
    const sync=page==='itemSync'
    const [{revision,status,last},items,issues]=await Promise.all([request('/revision'),sync?request('/items'):getItems(),sync?request('/issues'):[]])
    if(!live())return
-   root.replaceChildren();root.dataset.dirty=''
+   root.replaceChildren();root.dataset.dirty='';pending5(root)
    recovery(root,page)
    if(sync){
     node(root,'p','網站已儲存 '+items.length+' 筆 · 待同步 '+items.filter(i=>!i.synced).length+' 筆')
@@ -588,8 +837,19 @@ const inventoryView=(()=>{
   openPage('inventory')
   queueMicrotask(()=>document.querySelector('#inventoryPanel form input')?.focus({preventScroll:true}))
  }
+ view.targets5=async()=>{
+  const scope=window.inventoryScope?.()
+  if(!db||guestMode()||!scope||maskedDisplay())return []
+  const rows=await getItems()
+  return scope===window.inventoryScope?.()&&!guestMode()&&db&&!maskedDisplay()?active(rows):[]
+ }
+ view.find5=(term='',id='')=>{
+  if(!db||guestMode()||maskedDisplay())return
+  resetFind();filterText=term;selected5=id
+  openPage('itemFind')
+ }
  view.history=()=>{item='';openPage('audit')}
- view.resume=resume
+ view.resume=()=>{recheck5();return resume()}
  view.answer=answer
  return view
 })()

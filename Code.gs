@@ -158,7 +158,7 @@ function exchange({sheets,id,zone},reason){
    if(add.some(r=>!historyEqual(i,verified.get(r[0]),r)))throw Error('明細未確認')
   }
  }
- project(1,all.map(e=>[e.id,e.time||'不詳',e.type,e.itemId,e.name,...[e.before,e.after,e.changes].map(x=>JSON.stringify(x)),e.from,e.to,e.delta,e.source,e.device,e.entry,e.version,e.result,'明細已寫入，見08',e.related,e.note,e.error,e.observed,e.availableDelta].map(v=>v??'')))
+ project(1,all.map(e=>[e.id,e.time||'不詳',e.type,e.itemId,e.name,...[e.before,e.after,e.changes].map(x=>JSON.stringify(x,(k,v)=>k==='照片'?(v?'已附縮圖':'無照片'):v)),e.from,e.to,e.delta,e.source,e.device,e.entry,e.version,e.result,'明細已寫入，見08',e.related,e.note,e.error,e.observed,e.availableDelta].map(v=>v??'')))
  project(2,events.filter(e=>['取用','歸位'].includes(e.type)).map(e=>[e.id,e.itemId,e.type,e.amount??Math.abs(e.availableDelta),e.time]))
  const locationRows=new Map(list(3).map(r=>[r[0],r]))
  append(3,locations.map(x=>[x.key,x.name,x.parent]).filter(r=>!equal(locationRows.get(r[0]),r)))
@@ -327,7 +327,8 @@ function commit(db,q,sheet=false){
    else check((t.get(db.doc('locations/'+tag.locationId))).data()?.name===patch.位置,'標籤位置不符')
   }
   check((doc?.version??0)===version,'版本衝突')
-  check(Object.keys(patch).every(k=>(fields.includes(k)||k==='別名')&&['string','number','boolean'].includes(typeof patch[k])))
+  // Optional owner-only web fields keep the original spreadsheet columns stable.
+  check(Object.keys(patch).every(k=>(fields.includes(k)||k==='別名'||!sheet&&['購買日期','保固到期日','照片'].includes(k))&&['string','number','boolean'].includes(typeof patch[k])))
   let after={...before,...patch},type=action
   if(action==='盤點'){
    check(before&&!before.已刪除&&Number.isSafeInteger(amount)&&amount>=0&&!Object.keys(patch).length)
@@ -353,6 +354,12 @@ function commit(db,q,sheet=false){
    if(before?.取用中&&before.位置!==after.位置)check(!sheet&&q.confirmMove===true)
   }
   check(typeof after.名稱==='string'&&after.名稱.trim()&&Number.isSafeInteger(after.數量)&&after.數量>0)
+  for(const k of ['購買日期','保固到期日']){
+   const s=after[k]
+   if(s!=null&&s!=='')check(typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s,'日期無效')
+  }
+  check(!after.購買日期||!after.保固到期日||after.購買日期<=after.保固到期日,'保固到期日早於購買日期')
+  if(after.照片!=null&&after.照片!=='')check(typeof after.照片==='string'&&after.照片.length<=20000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(after.照片),'物品照片無效')
   check(!after.狀況||['佳','中','劣'].includes(after.狀況),'狀況無效')
   check(after.配件==null||after.配件===''||typeof after.配件==='boolean','配件無效')
   if(Object.prototype.hasOwnProperty.call(after,'原購價'))after.原購價分=price(after.原購價)

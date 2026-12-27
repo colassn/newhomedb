@@ -15,7 +15,8 @@ function loanLead(events,due,label,caption){
  for(const e of events){if(e.type==='lend')lent+=e.amount;else paid+=e.amount}
  const percent=lent?Math.min(100,100*paid/lent):0
  return `<div class="ledgerHead loanHead"><div class="flex"><b>${label}</b><span>${caption}</span></div>
- ${loanValue(due)}
+ <div class="loanFocus5">${loanValue(due)}
+ ${lent?'<'+'div class="progress5" style="--paid:'+percent+'%" aria-label="已收回 '+Math.round(percent)+'%"><b>'+Math.round(percent)+'%</b><small>已收回</small></div>':''}</div>
  <div class="paidTrack"><i style="width:${percent}%"></i></div>
  <div class="loanPosition"><span>借出 ${money(lent)}</span><span>已收 ${money(paid)}${lent?' · '+(+percent.toFixed(1))+'%':''}</span></div></div>`
 }

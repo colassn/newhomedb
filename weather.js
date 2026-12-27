@@ -72,12 +72,13 @@ function warningDetail(){
  return '<h2>天氣警告'+(alerts?'<small>核對於 '+time(checkedWarnings).slice(11)+'</small>':'')+'</h2>'+content
 }
 function paintWarnings(){
- document.querySelectorAll('.alertWeather').forEach(el=>el.innerHTML=warningBrief())
+ document.querySelectorAll('.hub .alertWeather').forEach(el=>el.innerHTML=warningBrief())
+ document.querySelectorAll('.warn5').forEach(el=>el.innerHTML=weatherAlert5())
  const detail=$('#weatherWarnings')
  if(detail)detail.innerHTML=warningDetail()
 }
 async function fetchWarnings(force=false){
- if(!db||guestMode()||net?.lab||warningBusy||document.hidden||!['display','weather'].includes(sub))return
+ if(!db||guestMode()||net?.lab||warningBusy||document.hidden||(!['display','weather'].includes(sub)&&(sub||page)))return
  if(!force&&now()-warningAttempt<(alertsHK?300000:60000)){paintWarnings();return}
  warningBusy=true;warningAttempt=now();paintWarnings()
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),8500)

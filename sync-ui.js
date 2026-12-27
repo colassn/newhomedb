@@ -105,12 +105,12 @@ function memoHomeHeader(){
 }
 let memoLimit=50
 function memoList(){
- const all=modules.memos.items,needle=memoFilter.trim().toLocaleLowerCase()
+ const all=modules.memos.items,controls5=classify5(all),needle=memoFilter.trim().toLocaleLowerCase()
  const labels=['全部','待辦','一般','已完成']
  const counts=[0,0,0,0],groups=[[],[],[],[]]
  const active=memoGroup===3&&pref().completed===false?0:memoGroup
  for(const [i,x] of all.entries()){
-  if(x.done&&pref().completed===false||needle&&!x.text.toLocaleLowerCase().includes(needle))continue
+  if(x.done&&pref().completed===false||!include5(x,needle))continue
   const type=x.done?3:x.general?2:1
   counts[0]++;counts[type]++
   if(active&&type!==active)continue
@@ -123,8 +123,8 @@ function memoList(){
   const pin=done?'':`<button class="memoPin" data-act="pin:${i}" aria-label="${x.pinned?'取消置頂':'置頂'}第 ${i+1} 則備忘" aria-pressed="${!!x.pinned}">${mark31('pin')}</button>`
   return `<div class="memoRow${done?' isDone':''}">
    <button aria-label="${done?'還原':'完成'}第 ${i+1} 則備忘" class="memoMark${done?' complete':''}" data-act="done:${i}"><span>${done?'✓':''}</span></button>
-   <button class="memoText" data-act="note:${i}"><span>${esc(x.text)}</span><small>${x.pinned&&!done?category+' · ':''}${stamp}</small></button>${pin}
-  </div>`
+   <button class="memoText" data-act="note:${i}"><span>${esc(x.text)}</span>${chips5(x)}<small>${x.pinned&&!done?category+' · ':''}${stamp}</small></button>${pin}
+  </div>${relationRow5(x,i)}`
  }
  let left=memoLimit
  const sections=groups.map((entries,index)=>{
@@ -136,7 +136,7 @@ function memoList(){
  }).join('')
  const rest=counts[active]-memoLimit
  const empty=needle?'找不到相符備忘':active?'這個分類還沒有項目':'寫下第一則備忘，或新增待辦。'
- return `<div class="scopeFilters" role="group" aria-label="備忘篩選">${filters}</div>
+ return `${controls5}<div class="scopeFilters" role="group" aria-label="備忘篩選">${filters}</div>
  <div class="memoColumns">${sections||'<p class="emptyLabel">'+empty+'</p>'}</div>
  ${rest>0?btn('moreMemos','再顯示 '+Math.min(50,rest)+' 則 · 剩餘 '+rest+' 則','line link'):''}`
 }

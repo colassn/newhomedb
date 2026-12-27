@@ -1,7 +1,7 @@
 // PersonalOS 4.1. Routes 1 and 2 share the finance destination. They keep
 // their original IDs for shortcuts, back navigation and per-page scroll.
 let financePage=1, todayExpanded=false, activityLimit=30, amountsHidden=false
-const dockPages=()=>[0,financePage,3,4]
+const dockPages=()=>tabs5().map(i=>[0,financePage,3,4][i])
 document.addEventListener('session-locked',()=>{
  financePage=1;todayExpanded=false;activityLimit=30;amountsHidden=false
  handBox=undefined;positions.fill(0);lastControl=returnControl=null
@@ -15,20 +15,13 @@ Object.assign(glyph31,{
  task:'M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1M8 12l3 3 5-6',
  other:'M4 3h5v6H3V4q0-1 1-1M15 3h5q1 0 1 1v5h-6ZM3 15h6v6H4q-1 0-1-1ZM15 15h6v5q0 1-1 1h-5Z'
 })
-function dock(){
- const tab=(i,label,glyph)=>`<button data-act="page:${i}" ${page===i?'class="on" aria-current="page"':''}>${mark31(glyph)}${label}</button>`
- return `<nav class="dock" aria-label="主導覽">
-  ${tab(0,'首頁','house')}${tab(financePage,'財務','wallet')}
-  <button class="add" data-act="quick" aria-haspopup="dialog" aria-label="快速新增">${I('plus')}</button>
-  ${tab(3,'備忘','notebook-pen')}${tab(4,'更多','other')}
- </nav>`
-}
+function dock(){return nav5()}
 function primaryHeader(){
  const t=new Date(now()+28800000)
  const today=`${t.getUTCMonth()+1} 月 ${t.getUTCDate()} 日　星期${'日一二三四五六'[t.getUTCDay()]}`
  const tool=(cmd,title,glyph)=>`<button data-act="${cmd}" aria-label="${title}">${mark31(glyph)}</button>`
  return `<header class="primaryHead">
-  <div><h1>${page?pages[page]:'Personal<span>OS</span>'}</h1><small>${today}</small></div>
+  <div><h1>${page?pages[page]:brand5+'Personal<span>OS</span>'}</h1>${page?'<small>'+today+'</small>':''}</div>
   <div class="headActions">
    <button data-act="pending" class="connection${pendingChanges().length?' pendingState':''}" title="檢視同步狀態"><span data-status>${esc(syncLabel())}</span></button>
    ${tool('refresh312','更新資料','sync')}${tool('open:search','搜尋','search')}
@@ -94,7 +87,7 @@ function toolsPage(){
   </section>
   <section><h2>紀錄與設定</h2>
    ${row('open:activity','list-checks','近期活動')}${row('open:library','layout-grid','功能庫')}
-   ${row('open:layout','edit','編輯首頁捷徑')}${row('open:sync','sync','備忘同步與裝置')}
+   ${row('open:layout','edit','桌面與捷徑')}${row('open:sync','sync','備忘同步與裝置')}
    ${row('settings','settings-2','設定')}
   </section>
  </div>`
@@ -110,43 +103,7 @@ function toggleHomeMask(){
  render()
  $('[data-act="maskHome"]')?.focus({preventScroll:true})
 }
-function panorama(){
- return `<svg class="panorama" viewBox="0 0 220 124" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-  <circle cx="157" cy="50" r="15" fill="#ffe5ab"/>
-  <path fill="#9ad7ba" opacity=".34" d="M4 94L70 70L82 72L103 62L124 74L143 68L155 72L184 54L193 55L220 39V110H4Z"/>
-  <path fill="#60b499" d="M15 103L61 86L91 81L120 68L141 79L161 81L198 61L220 62V105Z"/>
-  <path fill="#287c69" d="M0 104L34 97L70 84L95 93L117 85L145 91L181 77L195 77L220 65V106Z"/>
-  <path fill="#0c564e" d="M0 108L47 100H78V95H95V88H103V94H113V83H118V96H133V91H141V85H144V90H153V94H164V88H169V66L179 76V91H187V86H199V77H208V97H220V109Z"/>
-  <path stroke="#bcebd7" stroke-width="1" opacity=".8" fill="none" d="M169 96V66L179 76V96M169 67L179 88L169 81L179 76M170 68V60M72 105H220M139 110H171M124 115H143M165 119H183M194 110H220M88 109H110"/>
- </svg>`
-}
-function overview(fees){
- const loanDue=outstanding(),subscriptionDue=fees.reduce((n,r)=>n+r.due,0)
- const wide=!amountsHidden&&money(Math.max(loanDue,subscriptionDue)).length>(pref().typeScale?12:15)
- const part=(cmd,title,amount)=>btn(cmd,`<span>${title}${I('chevron-right')}</span><strong>${homeMoney(amount)}</strong>`)
- const figure=amountsHidden?'••••••':money(total()).slice(4)
- return `<section class="summary" aria-label="個人概覽">
-  <div class="summaryTop">
-   ${panorama()}
-   <div class="summaryLabel">全部現金
-    <button class="eye" data-act="maskHome" aria-label="${amountsHidden?'顯示金額':'隱藏金額'}" aria-pressed="${amountsHidden}">${mark31(amountsHidden?'closedEye':'eye')}</button>
-   </div>
-   <button class="cashTotal" data-act="financeCash"><span>HK$</span><strong class="${figure.length>10?'longNumber':''}">${figure}</strong></button>
-  </div>
-  <div class="receivables${wide?' stacked':''}">${part('financeLoans','借出待收',loanDue)}${part('plans','訂閱待收',subscriptionDue)}</div>
- </section>`
-}
-function homeActions(){
- const ids=Array.from(new Set(tileOrder('quick'))).filter(i=>shortcuts[i]).slice(0,4)
- const buttons=ids.map(i=>{
-  const [name,glyph,action]=shortcuts[i]
-  const title=i===8?'寫備忘':name
-  return `<button data-act="${action}" aria-label="${title}" style="--hue:var(--${shortcutTone(i)})"><i>${mark31(glyph)}</i>${pref().iconsOnly?'':'<span>'+title+'</span>'}</button>`
- }).join('')
- return `<section class="homeActions"><h2>常用捷徑${btn('open:layout',mark31('edit')+'編輯','link')}</h2>
-  ${buttons?'<div style="--count:'+ids.length+'">'+buttons+'</div>':btn('open:layout','選擇首頁捷徑','toolRow')}
- </section>`
-}
+
 function activityRow(action,icon,hue,label,detail='',value=''){
  return btn(action,`<i aria-hidden="true">${mark31(icon)}</i>
   <span>${label}${detail?'<small>'+esc(detail)+'</small>':''}</span>
@@ -224,14 +181,7 @@ function expandActivities(){
  activityLimit+=30;render()
  document.querySelectorAll('.activityPage .activityRow')[index]?.focus({preventScroll:true})
 }
-function home(){
- const fees=L().plans.map((p,i)=>({p,i,due:Math.max(0,cumulativeDue(p))}))
- const today=todaySection(fees),recent=activities(3,true).html
- const empty=!today&&!recent&&!total()&&!L().plans.length
- const activity=recent?`<section><h2>近期活動${btn('open:activity','全部'+I('chevron-right'),'link')}</h2>${recent}</section>`:''
- const welcome=empty?`<section class="welcome"><h2>開始第一筆記錄</h2>${btn('firstRecord',I('plus')+'快速新增','primary')}</section>`:''
- return `<div class="dashboard"><div>${overview(fees)}${homeActions()}</div><div>${today}${activity}${welcome}</div></div>`
-}
+function home(){return home5()}
 // The native dialog keeps the calling tab mounted. The selected action reuses
 // the same dialog, focus return target and history entry.
 function quick(){
@@ -314,8 +264,8 @@ function notifyMemoSaved(){
  document.querySelector('#savedStatus')?.remove()
  const status=document.createElement('div')
  status.id='savedStatus';status.setAttribute('role','status')
- status.textContent=pendingChanges().includes('memos')?'備忘待核對，尚未提交':'已儲存備忘'
- document.body.append(status)
+ status.textContent=lostRelation5?'備忘已存，私人關聯未儲存，請重試':pendingChanges().includes('memos')?'備忘待核對，尚未提交':'已儲存備忘'
+ lostRelation5=false;document.body.append(status)
  setTimeout(()=>status.remove(),2100)
 }
 glyph31.splitBill='M4 3l4 2 4-2 4 2 4-2v18l-4-2-4 2-4-2-4 2zM8 9h8M8 14h3m4 0h1'
