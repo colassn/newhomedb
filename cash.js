@@ -58,7 +58,7 @@ function cashHistory(limit,box=ledgerBox,op=ledgerOp,range=ledgerPeriod){
   if(count>(limit??cashRowsShown))continue
   const label=cashOps[e.op]+' · '+name(e.src)+(e.op===3?' → '+name(e.dst):'')
   rows.push(activityRow('detail:'+i,e.op===3?'swap':opIcons[e.op],['greenInk','redInk','purpleInk','blueInk'][e.op],label,time(e.at),
-   e.op===3?'↔ '+money(-n):(n>0?'＋ ':'')+money(n)))
+   e.counted?'差額 '+money(sum(e.counted)-sum(e.before)):e.op===3?'↔ '+money(-n):(n>0?'＋ ':'')+money(n)))
   if(limit&&rows.length===limit)break
  }
  if(limit||!count)return rows.join('')
@@ -359,6 +359,7 @@ function validateCopy(raw){
  for(const e of x.log){
   if(!timestamp(e.at)||!Number.isInteger(e.src)||e.op===0&&e.delta.some(n=>n<0)||[1,3].includes(e.op)&&e.delta.some(n=>n>0))throw Error()
   if(e.at>latest||e.adjusts!=null&&!timestamp(e.adjusts))throw Error()
+  if(e.counted!=null&&(e.op!==2||!qty(e.counted)||e.delta.some(Boolean)))throw Error()
   latest=e.at
   rewindBox(e.src,e.after,e.before)
   if(e.op===3&&(e.src===e.dst||!Number.isInteger(e.dst)||!e.delta.every((n,i)=>e.destBefore[i]-n===e.destAfter[i])))throw Error()
@@ -1072,9 +1073,9 @@ function begin(op,src,direct=false){
   layer='secondBox'
   return sheet('需要兩個保管箱','請先新增另一個保管箱，再選擇要轉移的面額。',btn('close','取消','secondary')+btn('new','新增保管箱','primary'))
  }
- d={op,src,dst:src?0:1,q:op===2?db.boxes[src].q.slice():zero(),cat:0}
+ d={op,src,dst:src?0:1,q:zero(),cat:0,recordOnly:op===2}
  if(op===1||op===3)d.cat=groupOf(Math.max(0,db.boxes[src].q.findIndex(Boolean)))
- warning='';stack=[];if(direct)return quickAmountForm();edit()
+ warning='';stack=[];edit()
 }
 const limited=()=>d.op===1||d.op===3
 const delta=()=>d.q.map((q,i)=>d.op===2?q-db.boxes[d.src].q[i]:limited()?-q:q)
@@ -1091,32 +1092,54 @@ function edit(){
  const b=db.boxes[d.src],audit=d.op===2
  const split=d.parts&&cashBatch().filter(e=>e.src!==d.src)
  const allocation=d.op===1&&split?.length?'<div class="alloc"><small>同批分箱 · 點選可修改</small>'+split.map(e=>line(name(e.src),money(Math.abs(sum(e.delta))),'src:'+e.src)).join('')+'</div>':''
- const picker='<section>'+allocation+(d.adjusts?'<small>核對目前庫存 · 調整 '+time(d.adjusts)+' 紀錄</small>':'')+selector31()+(d.op===1?btn('smart',I('coins')+'智能配搭','link'):'')+(audit?'<div class="info">未改動嘅面額沿用帳面數量。</div>':'')+ '<div class="flex"><small>點面額加一 · 點數量用鍵盤</small>'+btn('undo','撤銷','link')+'</div>'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+'</section>'
- sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>','<div>'+(d.op===0?'<small id="boxSubtotal"></small>':'')+'<small>'+(audit?'盤點差額':d.op===0?'整批合計':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
+ const source=line(['收入至','支出自','盤點','轉出自'][d.op]+' · '+name(d.src),money(sum(b.q)),'pick:0')
+ const destination=d.op===3?line('轉入至 · '+name(d.dst),money(sum(db.boxes[d.dst].q)),'pick:1')+btn('swap51',mark31('swap')+' 對調保管箱','link'):''
+ const tools=audit
+  ? '<small>'+(d.adjusts?'調整原紀錄 · '+time(d.adjusts):'由零開始，未輸入的面額視為零。')+'</small>'+btn('audit51',d.recordOnly?'只記錄實數 · 不改庫存':'按實數更新庫存','audit51')
+  : '<div class="flex">'+btn('fill51',I('coins')+' 自動配鈔','link')+(d.op===1?btn('smart','更多提取方案','link'):'')+'</div>'
+ const picker='<section class="cash51">'+allocation+source+destination+tools+
+  '<div class="flex">'+btn('cashDate',d.at?time(d.at):'香港時間 · 自動','link')+btn('undo','撤銷','link')+'</div>'+
+  '<small id="status51" aria-live="polite"></small></section>'
+ sheet(cashOps[d.op],picker+'<section>'+buttons(units,d.cat,'category')+'<div id="rows"></div></section>',
+  '<div><small id="boxSubtotal"></small><small>'+(audit?'盤點差額':d.op===0?'整批合計':'合計')+'</small><b id="amount"></b></div>'+btn('review','核對'+cashOps[d.op],'primary'),true)
+ if(audit)dlg.querySelector('.audit51').setAttribute('aria-pressed',String(!d.recordOnly))
  update()
 }
 function update(rows=$('#rows'),category=d.cat){
  const b=db.boxes[d.src],audit=d.op===2
- rows.classList.toggle('gridCash31',d.op<2)
+ rows.classList.add('counts51')
  const preview=!rows.isConnected
  d.q.forEach((q,i)=>{
- if(groupOf(i)!==category||limited()&&!b.q[i])return
+ if(groupOf(i)!==category)return
  let r=rows.querySelector('#r'+i)
  if(!r){
  r=document.createElement('div');r.id='r'+i;r.className='count'
  r.innerHTML=btn('plus:'+i,'<i>'+currencyIcon(i)+'</i><span>'+labelOf(i)+'<small></small></span>')+btn('minus:'+i,'−','step')+btn('qty:'+i,'','qty')+btn('plus:'+i,'＋','step')
+ if(!audit)r.insertAdjacentHTML('beforeend',btn('lock51:'+i,'','lock51'))
  rows.append(r)
  r.querySelectorAll('button').forEach((x,j)=>x.setAttribute('aria-label',labelOf(i)+['加一','減一','輸入數量','增加'][j]))
  }
  r.querySelector('small').textContent=(audit?'帳面 ':limited()?'餘下 ':'庫存 ')+(limited()?b.q[i]-q:b.q[i])+(i<6?' 張':' 枚')+(audit&&q!==b.q[i]?'　差 '+(q-b.q[i]):'')
  r.querySelector('.qty').textContent=q
+ r.children[0].disabled=q>=maxQty(i)
  r.children[1].disabled=q===0
+ r.classList.toggle('selected51',q>0)
+ if(!audit){
+  const lock=r.children[4],on=!!d.locks?.[i]
+  lock.setAttribute('aria-label',labelOf(i)+(on?'解除鎖定':'鎖定數量'))
+  lock.setAttribute('aria-pressed',String(on))
+  lock.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v'+(on?3:0)+'M12 14v3"/></svg>'
+ }
  r.children[3].disabled=q>=maxQty(i)
  })
  if(!rows.children.length)rows.textContent='呢個分類未有庫存'
  if(preview)return
  $('#amount').textContent=money(amount())
- if($('#boxSubtotal'))$('#boxSubtotal').textContent='本箱 '+money(sum(d.q))
+ const gap=(d.goal51||0)-sum(d.q)
+ $('#boxSubtotal').textContent=audit?'實數 '+money(sum(d.q)):d.goal51?(gap?(gap>0?'尚欠 ':'超出 ')+money(Math.abs(gap)):'金額吻合'):d.op===0?'本箱 '+money(sum(d.q)):''
+ $('#status51').textContent=audit?'面額差異 '+delta().filter(Boolean).length+' 款':(d.goal51?'目標 '+money(d.goal51)+' · ':'')+'點面額加一，點數量修改'
+ if(!audit&&d.goal51)$('#status51').innerHTML+=btn('free51','取消目標','link')
+
  if(d.op===0)dlg.querySelectorAll('.boxPicker31 button').forEach(el=>{
   const i=Number(el.dataset.act.split(':')[1])
   const n=sum(i===d.src?d.q:d.parts?.[i]||zero())
@@ -1124,7 +1147,7 @@ function update(rows=$('#rows'),category=d.cat){
   if(n&&!item){item=document.createElement('small');item.className='success';el.append(item)}
   if(item)item.textContent=n?'＋'+money(n):''
  })
- $('[data-act=review]').disabled=!audit&&!amount()
+ $('[data-act=review]').disabled=!audit&&(!amount()||!!d.goal51&&gap!==0)
  $('[data-act=undo]').disabled=!stack.length
 }
 const maxQty=i=>limited()?db.boxes[d.src].q[i]:9999
@@ -1136,7 +1159,7 @@ function change(i,n){
 function keypad(i){
  target=i;layer='keypad';digit=''
  const mode=i<0
- sheet(mode?'智能提取':labelOf(i),'<small>'+(mode?'輸入需要提取嘅港幣金額':'輸入數量 · 最多 '+maxQty(i))+'</small><div class="amount">0</div><div class="pad">'+[1,2,3,4,5,6,7,8,9,mode?'.':'清除',0,'⌫'].map(v=>btn('digit:'+v,v)).join('')+'</div><small id="err" class="error"></small>',btn('edit','返回','secondary')+btn('enter',mode?'計算配搭':'套用','primary'))
+ sheet(mode?(i===-2?'自動配鈔':'智能提取'):labelOf(i),'<small>'+(mode?(i===-2?'輸入本箱金額，保留已鎖定面額':'輸入需要提取嘅港幣金額'):'輸入數量 · 最多 '+maxQty(i))+'</small><div class="amount">0</div><div class="pad">'+[1,2,3,4,5,6,7,8,9,mode?'.':'清除',0,'⌫'].map(v=>btn('digit:'+v,v)).join('')+'</div><small id="err" class="error"></small>',btn('edit','返回','secondary')+btn('enter',mode?'計算配搭':'套用','primary'))
 }
 function solve(q,value,reverse=false){
  if(!Number.isSafeInteger(value)||value<0||value>sum(q))return null
@@ -1167,6 +1190,18 @@ function solve(q,value,reverse=false){
 }
 function description(q){return q.map((v,i)=>v?labelOf(i)+' × '+v:'').filter(Boolean).join('、')}
 let proposals=[],sharedOffer=null
+function fill51(value){
+ const fixed=d.q.map((n,i)=>d.locks?.[i]?n:0)
+ const available=hkd.map((_,i)=>d.locks?.[i]?0:maxQty(i))
+ const left=value-sum(fixed)
+ const result=left>=0&&minPieces(available,left)
+ if(!result){$('#err').textContent=left<0?'已鎖定的金額高於目標':'無法剛好配足，請核對庫存或解除鎖定';return}
+ stack.push(d.q.slice())
+ d.q=result.map((n,i)=>n+fixed[i])
+ d.goal51=value
+ d.cat=groupOf(d.q.findIndex(Boolean))
+ draft();edit()
+}
 function smart(v){
  layer='smart'
  const q=db.boxes[d.src].q
@@ -1194,11 +1229,18 @@ function smart(v){
  sheet('智能提取','<div class="amount">'+money(v)+'</div>'+content,btn('edit','手動選擇','secondary')+btn('smart','重新輸入',sharedOffer?'secondary':'primary'))
 }
 function detail(e){
+ if(e.op===2&&Array.isArray(e.counted)){
+  const diff=sum(e.counted)-sum(e.before)
+  return '<small>'+time(e.at)+'</small>'+line(name(e.src),'只記錄 · 庫存不變')+line('帳面',money(sum(e.before)))+line('實數',money(sum(e.counted)))+line(diff<0?'短少':diff?'多出':'金額吻合',money(Math.abs(diff)))+
+   e.counted.map((v,i)=>line(labelOf(i),e.before[i]+' → '+v+(v!==e.before[i]?'（'+(v>e.before[i]?'+':'')+(v-e.before[i])+'）':''))).join('')
+ }
+
  return (e.adjusts?'<p class="info">調整原紀錄　'+time(e.adjusts)+'</p>':'')+'<small>'+time(e.at)+'</small>'+line(name(e.src),money(sum(e.before))+' → '+money(sum(e.after)))+(e.op===3?line(name(e.dst),money(sum(e.destBefore))+' → '+money(sum(e.destAfter)))+'<p class="info">轉移不改變全部現金總額。</p>':'')+'<h3>'+(e.op===2?'帳面 → 實點':'面額明細')+'</h3>'+e.delta.map((v,i)=>!v?'':line(labelOf(i),e.op===2?e.before[i]+' → '+e.after[i]+'（'+(v>0?'+':'')+v+'）':Math.abs(v)+(i<6?' 張':' 枚'))).join('')+(e.delta.every(v=>!v)?'所有面額相符':'')
 }
 function cashEvent(){
  const before=db.boxes[d.src].q.slice(),diff=delta()
  const e={adjusts:d.adjusts,op:d.op,src:d.src,delta:diff,before,after:before.map((n,i)=>n+diff[i]),at:d.reviewTime}
+ if(d.op===2&&d.recordOnly){e.counted=d.q.slice();e.delta=zero();e.after=before.slice()}
  if(d.op===3){e.dst=d.dst;e.destBefore=db.boxes[d.dst].q.slice();e.destAfter=e.destBefore.map((n,i)=>n-diff[i])}
  return e
 }
@@ -1207,7 +1249,7 @@ function review(direct=false){
  d.reviewTime=d.at||now()
  const list=entriesForReview(),problem=checkCashTime(list)
  if(problem)return sheet('請核對時間',problem,btn('edit','返回修改','primary'))
- sheet('核對'+cashOps[d.op],'<div class="center"><h2 style="display:block">'+list.map(e=>name(e.src)).join('、')+(d.op===3?' → '+name(d.dst):'')+'</h2><div class="amount">'+money(amount())+'</div></div>'+list.map(detail).join('')+(direct?btn('reviseAmount','更改金額','link'):'')+(Math.abs(amount())>=(db.limit||50000)?'<p class="info">已達大額門檻，請再核對箱名及金額。</p>':''),btn('edit',direct?'修改面額':'返回修改','secondary')+btn('commit','確認'+cashOps[d.op],'primary'))
+ sheet('核對'+cashOps[d.op],(d.op===2&&!d.recordOnly?'<p class="info">確認後將按實數更新庫存，未輸入的面額會歸零。</p>':'')+'<div class="center"><h2 style="display:block">'+list.map(e=>name(e.src)).join('、')+(d.op===3?' → '+name(d.dst):'')+'</h2><div class="amount">'+money(amount())+'</div></div>'+list.map(detail).join('')+(direct?btn('reviseAmount','更改金額','link'):'')+(Math.abs(amount())>=(db.limit||50000)?'<p class="info">已達大額門檻，請再核對箱名及金額。</p>':''),btn('edit',direct?'修改面額':'返回修改','secondary')+btn('commit',d.op===2?(d.recordOnly?'只儲存盤點':'確認更新庫存'):'確認'+cashOps[d.op],'primary'))
 }
 // A pending write must not change visible balances or leave the editor writable.
 // The adapter returns true for either a confirmed save or a staged change.
@@ -1436,44 +1478,61 @@ function act(command){if(busy||!db)return
  case 'quickCash':case 'op':nextDirect=a==='quickCash';nextBill=null;if(db.draft){nextOp=i;layer='choice';return sheet('已有點算草稿','<p class="info">'+name(db.draft.src)+' · '+cashOps[db.draft.op]+'</p>',btn('replace','放棄並新開','secondary')+btn('resume','繼續草稿','primary'))}return start(i,nextDirect)
  case 'replace':db.draft=null;save();start(nextOp,nextDirect);if(nextBill!==null){change(nextBill,1);nextBill=null}return
  case 'resume':d=structuredClone(db.draft);stack=[];return edit()
+ case 'audit51':d.recordOnly=!d.recordOnly;draft();return edit()
+ case 'swap51':
+  if(d.q.some(Boolean)||d.locks?.some(Boolean)){
+   layer='pick';return sheet('對調保管箱？','對調後會清除已選面額及鎖定。',btn('edit','返回','secondary')+btn('swapConfirm51','對調','primary'))
+  }
+  return act('swapConfirm51')
+ case 'swapConfirm51':{
+  const {src,dst,at}=d
+  d={op:3,src:dst,dst:src,q:zero(),cat:0}
+  if(at)d.at=at
+  stack=[];draft();return edit()
+ }
+ case 'lock51':d.locks??=zero();d.locks[i]=Number(!d.locks[i]);draft();return update()
+ case 'free51':delete d.goal51;draft();return update()
+ case 'fill51':return keypad(-2)
  case 'category':if(d.cat===i)return;return switchView('dialog .tabs .on',()=>{d.cat=i;if(db.draft)draft();edit()})
  case 'pick':layer='pick';return sheet(i?'轉入保管箱':'選擇保管箱',choose31(i?d.dst:d.src,i?'dest':'src',i?d.src:-1))
- case 'dest':if(!db.boxes[i]||i===d.src||i===d.dst)return;d.dst=i;if(db.draft||amount())draft();return edit()
- case 'src':if(!db.boxes[i])return;if(i===d.src)return layer==='edit'?undefined:edit();if(d.op===0||d.op===1&&d.parts){switchCashBox(i);if(d.op===1){d.cat=groupOf(Math.max(0,db.boxes[i].q.findIndex(Boolean)));draft();edit()}return}
+ case 'dest':if(!db.boxes[i]||i===d.src)return;if(i===d.dst)return edit();d.dst=i;if(db.draft||amount())draft();return edit()
+ case 'src':if(!db.boxes[i])return;if(i===d.src)return layer==='edit'?undefined:edit();if(d.op===0||d.op===1&&d.parts){delete d.locks;delete d.goal51;switchCashBox(i);if(d.op===1){d.cat=groupOf(Math.max(0,db.boxes[i].q.findIndex(Boolean)));draft();edit()}return}
  if(db.draft){layer='pick';return sheet('切換保管箱？','<p class="info">原箱「'+name(d.src)+'」 · '+money(amount())+'<br>切換至「'+name(i)+'」將清除上述未入帳數量。</p>',btn('edit','返回','secondary')+btn('switch:'+i,'清除並切換','primary'))}
  return begin(d.op,i)
  case 'switch':db.draft=null;save();return begin(d.op,i)
  case 'plus':return change(i,d.q[i]+1)
  case 'minus':return change(i,d.q[i]-1)
- case 'undo':if(stack.length){d.q=stack.pop();draft();update()}return
+ case 'undo':if(stack.length){delete d.goal51;d.q=stack.pop();draft();update()}return
  case 'qty':return keypad(i)
- case 'smart':if(d.parts&&cashBatch().some(e=>e.src!==d.src)){
+ case 'smart':if(d.locks?.some(Boolean))return keypad(-2);if(d.parts&&cashBatch().some(e=>e.src!==d.src)){
   layer='replan';return sheet('重新計算提取方案？','重新計算會取代已選嘅分箱數量。',btn('edit','保留方案','secondary')+btn('freshSmart','重新計算','primary'))
  }
  return keypad(-1)
- case 'freshSmart':delete d.parts;d.q=zero();stack=[];draft();return keypad(-1)
+ case 'freshSmart':delete d.goal51;delete d.parts;d.q=zero();stack=[];draft();return keypad(-1)
  case 'digit':{
  if(arg==='⌫')digit=digit.slice(0,-1)
  else if(arg==='清除')digit=target>=0?'0':''
  else if((target<0?/^\d{0,8}(\.\d{0,2})?$/:/^\d{0,4}$/).test(digit+arg))digit+=arg
  $('.amount').textContent=digit||'0';return}
  case 'enter':if(!digit||!Number.isFinite(+digit)||(target<0?+digit<=0||Math.round(+digit*100)%10:+digit>maxQty(target))){$('#err').textContent='請檢查數量或金額，港幣最小單位為一毫';return}
+ if(target===-2)return fill51(Math.round(+digit*100))
  if(target<0)return smart(Math.round(+digit*100))
  edit();return change(target,+digit)
  case 'useShared':{
+ delete d.goal51
  const offer=sharedOffer
  if(!offer||layer!=='smart'||d.src!==offer.src)return
  d.parts={[offer.src]:offer.a,[offer.other]:offer.second}
  if(!sum(offer.a))d.src=offer.other
  d.q=d.parts[d.src].slice();d.cat=groupOf(d.q.findIndex(Boolean));stack=[];sharedOffer=null;draft();return edit()
  }
- case 'use':stack.push(d.q.slice());d.q=proposals[i].slice();d.cat=groupOf(d.q.findIndex(Boolean));draft();return edit()
+ case 'use':delete d.goal51;stack.push(d.q.slice());d.q=proposals[i].slice();d.cat=groupOf(d.q.findIndex(Boolean));draft();return edit()
  case 'review':return review()
  case 'commit':return commit()
  case 'adjust':{
  const entry=db.log[i]
  if(db.draft)return sheet('已有點算草稿','請先完成或放棄現有草稿。',btn('resume','繼續草稿','primary'))
- begin(2,entry.src);d.adjusts=entry.at
+ begin(2,entry.src);d.adjusts=entry.at;d.recordOnly=false;d.q=db.boxes[d.src].q.slice()
  return edit()}
  case 'detail':layer='detail';return sheet(cashOps[db.log[i].op]+'紀錄',detail(db.log[i]),btn('adjust:'+i,'新增調整','secondary')+btn('finish','完成','primary'))
  case 'edit':return edit()

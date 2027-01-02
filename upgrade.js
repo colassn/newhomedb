@@ -141,7 +141,7 @@ async function refresh31(){
 }
 
 let reg31,checking31=false,updateState31=''
-function versionLabel31(){return 'PersonalOS 5.0'+(updateState31?' · '+updateState31:'')}
+function versionLabel31(){return 'PersonalOS 5.1'+(updateState31?' · '+updateState31:'')}
 function showVersion31(text){
  updateState31=text
  const label=document.getElementById('version31')

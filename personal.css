@@ -257,3 +257,31 @@ dialog .group5{display:flex;gap:3px;background:var(--soft);margin:0 0 6px;paddin
 #inventoryPanel .placeSteps5:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 #inventoryPanel .placeSteps5 label{min-width:0}
 @media(max-width:365px){#inventoryPanel .placeSteps5:not([hidden]){grid-template-columns:1fr}}
+
+/* 5.1 cash sheet */
+dialog .cash51 .line span,dialog[data-step=edit] footer>div{min-width:0;overflow-wrap:anywhere}
+.cash51 .line b{font-variant-numeric:tabular-nums}
+.cash51 .flex{flex-wrap:wrap}
+.cash51 .link,.audit51{min-height:44px}
+.audit51{width:100%;display:flex;align-items:center;justify-content:space-between;background:var(--soft);border-radius:14px;padding:10px;color:var(--ink)}
+.audit51:after{content:"";width:40px;height:24px;border-radius:14px;background:radial-gradient(circle at 12px,#fff 9px,transparent 10px),var(--sub);flex:none}
+.audit51[aria-pressed=true]:after{background:radial-gradient(circle at 28px,#fff 9px,transparent 10px),var(--t)}
+dialog #rows.counts51 .count:has(.lock51),dialog .counts51 .count:has(.lock51){display:grid;grid-template-columns:minmax(0,1fr) repeat(4,44px);gap:0}
+dialog .counts51 .count .lock51{width:44px;height:44px;display:grid;place-items:center;padding:0;color:var(--sub);border-radius:12px}
+.lock51 svg{width:19px;height:19px}
+dialog .counts51 .count .lock51[aria-pressed=true]{color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent)}
+.counts51 .selected51{background:color-mix(in srgb,var(--tone) 5%,transparent)}
+dialog[data-step=edit] footer #boxSubtotal{display:block;color:var(--tone)}
+dialog[data-step=edit] footer .primary{flex-shrink:0}
+@media(max-width:410px){
+ dialog #rows.counts51 .count:has(.lock51) i{width:38px}
+ dialog #rows.counts51 .count button:first-child{gap:4px;padding-inline:0}
+}
+@media(max-width:350px){
+ dialog #rows.counts51 .count:has(.lock51) i{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .counts51 .selected51 .qty,.lock51[aria-pressed=true] svg{animation:countIn51 .2s ease-out}
+ @keyframes countIn51{from{transform:scale(.88);opacity:.6}}
+}
+.still .counts51 .selected51 .qty,.still .lock51[aria-pressed=true] svg{animation:none}

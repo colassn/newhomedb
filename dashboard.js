@@ -154,7 +154,7 @@ function activities(limit,homeView=false){
   const move=e.op===3,value=sum(e.delta)
   const title=cashOps[e.op]+' · '+name(e.src)+(move?' → '+name(e.dst):'')
   return activityRow('detail:'+i,move?'swap':opIcons[e.op],['greenInk','redInk','purpleInk','blueInk'][e.op],title,when(e.at),
-   move?amount(-value,'↔ '):amount(value,value>0?'＋ ':''))
+   e.counted?amount(sum(e.counted)-sum(e.before),'差額 '):move?amount(-value,'↔ '):amount(value,value>0?'＋ ':''))
  }}))
  L().events.forEach((e,i)=>add({at:e.at,draw:()=>{
   const out=e.type==='lend'

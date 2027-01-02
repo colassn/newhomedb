@@ -1,5 +1,5 @@
 const prefix='white-web-'+self.registration.scope
-const version=prefix+'v9f332206e0'
+const version=prefix+'v51cash01'
 const weatherIcons=[50,51,52,53,54,60,61,62,63,64,65,70,71,72,73,74,75,76,77,80,81,82,83,84,85,90,91,92,93].map(n=>new URL('weather-'+n+'.png',self.registration.scope).href)
 const urls=['./','./index.html','./cash.css','./white.css','./white.js','./dashboard.css','./studio.css','./dashboard.js','./standby.js','./personal.js','./organize.js','./personal.css','./network.js','./memo-model.js','./ledger-model.js','./weather.js','./display-device.js','./sync-ui.js','./upgrade.js','./qr-local.js','./inventory.js','./cash.js','./cash-insights.js','./form-drafts.js','./loan-insights.js','./field-pad.js','./friends.js','./currency.js','./icons.js','./app.webmanifest','./icon-192.png','./icon-512.png'].map(f=>new URL(f,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(urls.map(url=>new Request(url,{cache:'reload'}))))))
